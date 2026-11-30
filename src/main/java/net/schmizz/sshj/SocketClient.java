@@ -163,7 +163,10 @@ public abstract class SocketClient {
     }
 
     public int getRemotePort() {
-        return socket == null ? this.port : socket.getPort();
+        // Use the port we were asked to connect to. When the socket goes through an HTTP proxy,
+        // socket.getPort() returns the proxy's port, which would make host key verification
+        // look up the wrong known_hosts entry.
+        return port;
     }
 
     public InetAddress getRemoteAddress() {
