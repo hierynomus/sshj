@@ -47,10 +47,23 @@ jobs:
           ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNINGPASSWORD }}
           ORG_GRADLE_PROJECT_sonatypeUsername: ${{ secrets.OSSRH_USERNAME }}
           ORG_GRADLE_PROJECT_sonatypePassword: ${{ secrets.OSSRH_PASSWORD }}
+      # Advisories are not pull requests, so the release drafter cannot list them. Add every published advisory
+      # that names this version under "patched versions" at the top of the notes.
+      - name: List fixed security advisories
+        id: advisories
+        run: |
+          {
+            echo 'notes<<ADVISORIES_EOF'
+            .github/scripts/release-advisories.sh "$GITHUB_REF_NAME"
+            echo 'ADVISORIES_EOF'
+          } >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish GitHub Release
         uses: release-drafter/release-drafter@v6
         with:
           publish: true
           tag: ${{ github.ref_name }}
+          header: ${{ steps.advisories.outputs.notes }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
