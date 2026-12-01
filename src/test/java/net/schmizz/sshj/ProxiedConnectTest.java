@@ -96,6 +96,72 @@ public class ProxiedConnectTest {
         }
     }
 
+    // A socket handed over already connected keeps reporting its own peer port, as before.
+    @Test
+    public void shouldKeepSocketPortWhenSocketFactoryReturnsConnectedSocket() throws IOException {
+        final int serverPort = fixture.getServer().getPort();
+        final int otherPort = serverPort == 22 ? 2222 : 22;
+
+        final List<Integer> verifiedPorts = Collections.synchronizedList(new ArrayList<Integer>());
+        SSHClient client = new SSHClient();
+        client.setSocketFactory(new PreConnectedSocketFactory(fixture.getServer().getHost(), serverPort));
+        client.addHostKeyVerifier(new HostKeyVerifier() {
+            @Override
+            public boolean verify(String hostname, int port, PublicKey key) {
+                verifiedPorts.add(port);
+                return true;
+            }
+
+            @Override
+            public List<String> findExistingAlgorithms(String hostname, int port) {
+                return Collections.emptyList();
+            }
+        });
+        try {
+            client.connect(fixture.getServer().getHost(), otherPort);
+
+            assertEquals(serverPort, client.getRemotePort());
+            assertEquals(Collections.singletonList(serverPort), verifiedPorts);
+        } finally {
+            client.disconnect();
+        }
+    }
+
+    private static class PreConnectedSocketFactory extends SocketFactory {
+        private final String host;
+        private final int port;
+
+        PreConnectedSocketFactory(String host, int port) {
+            this.host = host;
+            this.port = port;
+        }
+
+        @Override
+        public Socket createSocket() throws IOException {
+            return new Socket(host, port);
+        }
+
+        @Override
+        public Socket createSocket(String host, int port) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Socket createSocket(InetAddress host, int port) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
     private static class ProxySocketFactory extends SocketFactory {
         private final Proxy proxy;
 
