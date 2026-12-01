@@ -81,6 +81,18 @@ public class DHGexHostCertificateTest {
     }
 
     @Test
+    public void rejectsUserCertificate() throws Exception {
+        // Same key and CA as the host certificate, but issued for a user with the principal "sshj". Make that the
+        // host, so that only the certificate type is wrong.
+        when(transport.getRemoteHost()).thenReturn("sshj");
+        final TransportException e = assertThrows(TransportException.class,
+                () -> exchange(rawKey(loadCertificate(KEY + "-cert.pub"))));
+
+        assertEquals(DisconnectReason.KEY_EXCHANGE_FAILED, e.getDisconnectReason());
+        assertTrue(e.getMessage().contains("Not a host certificate"), e.getMessage());
+    }
+
+    @Test
     public void rejectsCertificateForAnotherHost() throws Exception {
         when(transport.getRemoteHost()).thenReturn("not-the-certified-host.example.com");
 

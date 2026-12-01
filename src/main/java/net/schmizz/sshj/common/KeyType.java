@@ -499,6 +499,9 @@ public enum KeyType {
 
     public static class CertUtils {
 
+        /** Certificate type of a certificate that identifies a host, see PROTOCOL.certkeys. */
+        public static final long SSH_CERT_TYPE_HOST = 2;
+
         @SuppressWarnings("unchecked")
         static <T extends PublicKey> Certificate<T> readPubKey(Buffer<?> buf, KeyType innerKeyType) throws GeneralSecurityException {
             Certificate.Builder<T> builder = Certificate.getBuilder();
@@ -551,6 +554,12 @@ public enum KeyType {
          */
         public static String verifyHostCertificate(byte[] certRaw, Certificate<?> cert, String hostname)
                 throws Buffer.BufferException, SSHRuntimeException {
+            // User and host certificates share their key format names, so negotiating the algorithm does not
+            // distinguish them: "type" is the only thing that stops a user certificate from vouching for a host.
+            if (cert.getType() != SSH_CERT_TYPE_HOST) {
+                return "Not a host certificate (certificate type " + cert.getType() + ")";
+            }
+
             String signatureType = new Buffer.PlainBuffer(cert.getSignature()).readString();
             final Signature signature = Factory.Named.Util.create(ALL_SIGNATURES, signatureType);
             if (signature == null) {
