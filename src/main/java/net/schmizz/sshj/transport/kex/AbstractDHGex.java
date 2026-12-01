@@ -98,8 +98,10 @@ public abstract class AbstractDHGex extends AbstractDH {
         if (!signature.verify(sig))
             throw new TransportException(DisconnectReason.KEY_EXCHANGE_FAILED,
                     "KeyExchange signature verification failed");
-        return true;
 
+        KexHostKeyCertificateVerifier.verify(trans, hostKey, K_S);
+
+        return true;
     }
 
     private boolean parseGexGroup(SSHPacket buffer) throws Buffer.BufferException, GeneralSecurityException, TransportException {
