@@ -330,6 +330,11 @@ public class SFTPFileTransfer
                 if (e.getStatusCode() == StatusCode.NO_SUCH_FILE) {
                     log.debug("isDir: {} does not exist", remote);
                     return false;
+                } else if (e.getStatusCode() == StatusCode.PERMISSION_DENIED) {
+                    // The server will not tell us, e.g. in a write-only drop box directory. Treat it as a plain
+                    // path and let the upload itself fail with the server's own error if it is not allowed.
+                    log.debug("isDir: not permitted to stat {}, assuming it is not a directory", remote);
+                    return false;
                 } else {
                     throw e;
                 }
@@ -344,6 +349,10 @@ public class SFTPFileTransfer
             } catch (SFTPException e) {
                 if (e.getStatusCode() == StatusCode.NO_SUCH_FILE) {
                     log.debug("probeFile: {} does not exist", remote);
+                    return remote;
+                } else if (e.getStatusCode() == StatusCode.PERMISSION_DENIED) {
+                    // Same as in isDirectory(): e.g. a write-only drop box directory does not allow stat.
+                    log.debug("probeFile: not permitted to stat {}, uploading without checking it", remote);
                     return remote;
                 } else
                     throw e;
