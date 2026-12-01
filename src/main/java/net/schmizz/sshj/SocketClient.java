@@ -46,6 +46,9 @@ public abstract class SocketClient {
 
     private boolean tunneled = false;
 
+    // True when the socket factory handed us a socket that was already connected.
+    private boolean preConnected = false;
+
     SocketClient(int defaultPort) {
         this.defaultPort = defaultPort;
     }
@@ -65,7 +68,8 @@ public abstract class SocketClient {
             this.hostname = hostname;
             this.port = port;
             socket = socketFactory.createSocket();
-            if (! socket.isConnected()) {
+            preConnected = socket.isConnected();
+            if (! preConnected) {
                 socket.connect(makeInetSocketAddress(hostname, port), connectTimeout);
             }
             onConnect();
@@ -79,6 +83,7 @@ public abstract class SocketClient {
             this.hostname = hostname;
             this.port = port;
             socket = socketFactory.createSocket();
+            preConnected = false;
             socket.bind(new InetSocketAddress(localAddr, localPort));
             socket.connect(makeInetSocketAddress(hostname, port), connectTimeout);
             onConnect();
@@ -116,7 +121,8 @@ public abstract class SocketClient {
     public void connect(InetAddress host, int port) throws IOException {
         this.port = port;
         socket = socketFactory.createSocket();
-        if (! socket.isConnected()) {
+        preConnected = socket.isConnected();
+        if (! preConnected) {
             socket.connect(new InetSocketAddress(host, port), connectTimeout);
         }
         onConnect();
@@ -126,12 +132,14 @@ public abstract class SocketClient {
             throws IOException {
         this.port = port;
         socket = socketFactory.createSocket();
+        preConnected = false;
         socket.bind(new InetSocketAddress(localAddr, localPort));
         socket.connect(new InetSocketAddress(host, port), connectTimeout);
         onConnect();
     }
 
     public void disconnect() throws IOException {
+        preConnected = false;
         if (socket != null) {
             socket.close();
             socket = null;
@@ -163,7 +171,11 @@ public abstract class SocketClient {
     }
 
     public int getRemotePort() {
-        return socket == null ? this.port : socket.getPort();
+        // A socket we connected ourselves may go through an HTTP proxy, and then socket.getPort() returns the
+        // proxy's port, which would make host key verification look up the wrong known_hosts entry. So report
+        // the port we were asked to connect to. A socket that arrived already connected keeps reporting its own
+        // peer port, as before.
+        return (preConnected && socket != null) ? socket.getPort() : port;
     }
 
     public InetAddress getRemoteAddress() {
