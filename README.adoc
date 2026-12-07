@@ -77,11 +77,18 @@ key exchange::
   `diffie-hellman-group1-sha1`, `diffie-hellman-group14-sha1`,
   `diffie-hellman-group14-sha256`, `diffie-hellman-group15-sha512`, `diffie-hellman-group16-sha512`, `diffie-hellman-group17-sha512`, `diffie-hellman-group18-sha512`
   `diffie-hellman-group-exchange-sha1`, `diffie-hellman-group-exchange-sha256`,
-  `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521`, `curve25519-sha256@libssh.org`
-
-  SSHJ also supports the following extended (non official) key exchange algorithms:
-  `diffie-hellman-group14-sha256@ssh.com`, `diffie-hellman-group15-sha256`, `diffie-hellman-group15-sha256@ssh.com`, `diffie-hellman-group15-sha384@ssh.com`,
-  `diffie-hellman-group16-sha256`, `diffie-hellman-group16-sha384@ssh.com`, `diffie-hellman-group16-sha512@ssh.com`, `diffie-hellman-group18-sha512@ssh.com`
+  `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521`, `curve25519-sha256`, `curve25519-sha256@libssh.org`,
+  `mlkem768x25519-sha256`
++
+`mlkem768x25519-sha256` is the post-quantum hybrid key exchange from https://datatracker.ietf.org/doc/draft-kampanakis-curdle-ssh-pq-ke[draft-kampanakis-curdle-ssh-pq-ke],
+combining X25519 with ML-KEM-768 (NIST FIPS 203) as implemented by OpenSSH 9.9+. It is only offered when a working ML-KEM-768
+implementation is reachable at runtime: a JCA provider for ML-KEM-768 plus either the Java 21+ `javax.crypto.KEM` API with a
+registered `ML-KEM` KEM service, or Bouncy Castle PQC (`org.bouncycastle.pqc.crypto.mlkem`) on the classpath. When available it is
+preferred over all other key exchange algorithms, otherwise it is silently omitted from the proposal.
++
+SSHJ also supports the following extended (non official) key exchange algorithms:
+`diffie-hellman-group14-sha256@ssh.com`, `diffie-hellman-group15-sha256`, `diffie-hellman-group15-sha256@ssh.com`, `diffie-hellman-group15-sha384@ssh.com`,
+`diffie-hellman-group16-sha256`, `diffie-hellman-group16-sha384@ssh.com`, `diffie-hellman-group16-sha512@ssh.com`, `diffie-hellman-group18-sha512@ssh.com`
 
 signatures::
   `ssh-rsa`, `ssh-dss`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-ed25519`, `ssh-rsa2-256`, `ssh-rsa2-512`,
