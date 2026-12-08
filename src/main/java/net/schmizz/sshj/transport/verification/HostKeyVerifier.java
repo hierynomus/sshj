@@ -44,4 +44,18 @@ public interface HostKeyVerifier {
      * @return existing key types or empty list if no keys known for hostname
      */
     List<String> findExistingAlgorithms(String hostname, int port);
+
+    /**
+     * Whether this verifier has revoked {@code key} for the host. A revoked key is never accepted, even if another
+     * verifier would accept it: all verifiers are asked this before any is asked to {@link #verify verify} the key.
+     *
+     * @param hostname remote hostname
+     * @param port     remote port
+     * @param key      host key of server
+     *
+     * @return {@code true} if the key must be rejected; {@code false} by default
+     */
+    default boolean isRevoked(String hostname, int port, PublicKey key) {
+        return false;
+    }
 }
