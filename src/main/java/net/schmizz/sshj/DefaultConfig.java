@@ -15,29 +15,12 @@
  */
 package net.schmizz.sshj;
 
-import com.hierynomus.sshj.key.KeyAlgorithm;
-import com.hierynomus.sshj.key.KeyAlgorithms;
-import com.hierynomus.sshj.transport.cipher.BlockCiphers;
-import com.hierynomus.sshj.transport.cipher.ChachaPolyCiphers;
-import com.hierynomus.sshj.transport.cipher.GcmCiphers;
-import com.hierynomus.sshj.transport.cipher.StreamCiphers;
-import com.hierynomus.sshj.transport.kex.DHGroups;
-import com.hierynomus.sshj.transport.kex.ExtInfoClientFactory;
-import com.hierynomus.sshj.transport.kex.ExtendedDHGroups;
-import com.hierynomus.sshj.transport.mac.Macs;
 import com.hierynomus.sshj.userauth.keyprovider.OpenSSHKeyV1KeyFile;
 import net.schmizz.keepalive.KeepAliveProvider;
 import net.schmizz.sshj.common.Factory;
 import net.schmizz.sshj.common.LoggerFactory;
 import net.schmizz.sshj.transport.cipher.Cipher;
 import net.schmizz.sshj.transport.compression.NoneCompression;
-import net.schmizz.sshj.transport.kex.Curve25519SHA256;
-import net.schmizz.sshj.transport.kex.DHGexSHA1;
-import net.schmizz.sshj.transport.kex.DHGexSHA256;
-import net.schmizz.sshj.transport.kex.ECDHNistP;
-import net.schmizz.sshj.transport.kex.KeyExchange;
-import net.schmizz.sshj.transport.kex.MLKEM768X25519SHA256;
-import net.schmizz.sshj.transport.mac.MAC;
 import net.schmizz.sshj.transport.random.JCERandom;
 import net.schmizz.sshj.transport.random.SingletonRandomFactory;
 import net.schmizz.sshj.userauth.keyprovider.OpenSSHKeyFile;
@@ -45,13 +28,8 @@ import net.schmizz.sshj.userauth.keyprovider.PKCS8KeyFile;
 import net.schmizz.sshj.userauth.keyprovider.PuTTYKeyFile;
 import org.slf4j.Logger;
 
-import java.util.Arrays;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.LinkedList;
-import java.util.ListIterator;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Properties;
 
 /**
@@ -117,120 +95,11 @@ public class DefaultConfig
     }
 
     protected void initKeyExchangeFactories() {
-        final List<Factory.Named<KeyExchange>> factories = new ArrayList<>();
-        if (MLKEM768X25519SHA256.isSupported()) {
-            factories.add(new MLKEM768X25519SHA256.Factory());
-        } else if (securityProfile == SecurityProfile.POST_QUANTUM) {
-            throw new IllegalStateException("The POST_QUANTUM security profile needs the mlkem768x25519-sha256 key "
-                    + "exchange, which this runtime does not support: it requires a JCA provider for ML-KEM-768 plus "
-                    + "either Java 21+ (javax.crypto.KEM) or Bouncy Castle PQC on the classpath");
-        }
-        switch (securityProfile) {
-            case LEGACY:
-                factories.addAll(legacyKeyExchanges());
-                break;
-            case DEFAULT:
-                factories.addAll(Arrays.<Factory.Named<KeyExchange>>asList(
-                        new Curve25519SHA256.Factory(),
-                        new Curve25519SHA256.FactoryLibSsh(),
-                        new ECDHNistP.Factory256(),
-                        new ECDHNistP.Factory384(),
-                        new ECDHNistP.Factory521(),
-                        new DHGexSHA256.Factory(),
-                        DHGroups.Group16SHA512(),
-                        DHGroups.Group18SHA512(),
-                        DHGroups.Group14SHA256()));
-                break;
-            case HARDENED:
-                factories.addAll(Arrays.<Factory.Named<KeyExchange>>asList(
-                        new Curve25519SHA256.Factory(),
-                        new Curve25519SHA256.FactoryLibSsh(),
-                        DHGroups.Group18SHA512(),
-                        DHGroups.Group16SHA512()));
-                break;
-            case POST_QUANTUM:
-                break;
-        }
-        // Not a key exchange: tells the server the client wants SSH_MSG_EXT_INFO (RFC 8308).
-        factories.add(new ExtInfoClientFactory());
-        setKeyExchangeFactories(factories);
-    }
-
-    private static List<Factory.Named<KeyExchange>> legacyKeyExchanges() {
-        return Arrays.<Factory.Named<KeyExchange>>asList(
-                new Curve25519SHA256.Factory(),
-                new Curve25519SHA256.FactoryLibSsh(),
-                new DHGexSHA256.Factory(),
-                new ECDHNistP.Factory521(),
-                new ECDHNistP.Factory384(),
-                new ECDHNistP.Factory256(),
-                new DHGexSHA1.Factory(),
-                DHGroups.Group1SHA1(),
-                DHGroups.Group14SHA1(),
-                DHGroups.Group14SHA256(),
-                DHGroups.Group15SHA512(),
-                DHGroups.Group16SHA512(),
-                DHGroups.Group17SHA512(),
-                DHGroups.Group18SHA512(),
-                ExtendedDHGroups.Group14SHA256AtSSH(),
-                ExtendedDHGroups.Group15SHA256(),
-                ExtendedDHGroups.Group15SHA256AtSSH(),
-                ExtendedDHGroups.Group15SHA384AtSSH(),
-                ExtendedDHGroups.Group16SHA256(),
-                ExtendedDHGroups.Group16SHA384AtSSH(),
-                ExtendedDHGroups.Group16SHA512AtSSH(),
-                ExtendedDHGroups.Group18SHA512AtSSH());
+        setKeyExchangeFactories(securityProfile.getKeyExchangeFactories());
     }
 
     protected void initKeyAlgorithms() {
-        switch (securityProfile) {
-            case LEGACY:
-                setKeyAlgorithms(legacyKeyAlgorithms());
-                break;
-            default:
-                setKeyAlgorithms(modernKeyAlgorithms());
-                break;
-        }
-    }
-
-    private static List<Factory.Named<KeyAlgorithm>> modernKeyAlgorithms() {
-        return Arrays.<Factory.Named<KeyAlgorithm>>asList(
-                KeyAlgorithms.EdDSA25519CertV01(),
-                KeyAlgorithms.EdDSA25519(),
-                KeyAlgorithms.SkSSHEd25519(),
-                KeyAlgorithms.SkECDSANistp256(),
-                KeyAlgorithms.ECDSASHANistp521CertV01(),
-                KeyAlgorithms.ECDSASHANistp521(),
-                KeyAlgorithms.ECDSASHANistp384CertV01(),
-                KeyAlgorithms.ECDSASHANistp384(),
-                KeyAlgorithms.ECDSASHANistp256CertV01(),
-                KeyAlgorithms.ECDSASHANistp256(),
-                KeyAlgorithms.RSASHA512(),
-                KeyAlgorithms.RSASHA256(),
-                KeyAlgorithms.RSASHA512CertV01(),
-                KeyAlgorithms.RSASHA256CertV01());
-    }
-
-    private static List<Factory.Named<KeyAlgorithm>> legacyKeyAlgorithms() {
-        return Arrays.<Factory.Named<KeyAlgorithm>>asList(
-                KeyAlgorithms.EdDSA25519CertV01(),
-                KeyAlgorithms.EdDSA25519(),
-                KeyAlgorithms.SkSSHEd25519(),
-                KeyAlgorithms.SkECDSANistp256(),
-                KeyAlgorithms.ECDSASHANistp521CertV01(),
-                KeyAlgorithms.ECDSASHANistp521(),
-                KeyAlgorithms.ECDSASHANistp384CertV01(),
-                KeyAlgorithms.ECDSASHANistp384(),
-                KeyAlgorithms.ECDSASHANistp256CertV01(),
-                KeyAlgorithms.ECDSASHANistp256(),
-                KeyAlgorithms.RSASHA512(),
-                KeyAlgorithms.RSASHA256(),
-                KeyAlgorithms.RSASHA512CertV01(),
-                KeyAlgorithms.RSASHA256CertV01(),
-                KeyAlgorithms.SSHRSACertV01(),
-                KeyAlgorithms.SSHDSSCertV01(),
-                KeyAlgorithms.SSHRSA(),
-                KeyAlgorithms.SSHDSA());
+        setKeyAlgorithms(securityProfile.getKeyAlgorithms());
     }
 
     protected void initRandomFactory() {
@@ -248,116 +117,17 @@ public class DefaultConfig
 
     /** The ciphers of the security profile, before the ones the runtime cannot provide are dropped. */
     protected List<Factory.Named<Cipher>> getDefaultCipherFactories() {
-        switch (securityProfile) {
-            case LEGACY:
-                return legacyCiphers();
-            case DEFAULT:
-                return new LinkedList<>(Arrays.<Factory.Named<Cipher>>asList(
-                        ChachaPolyCiphers.CHACHA_POLY_OPENSSH(),
-                        GcmCiphers.AES128GCM(),
-                        GcmCiphers.AES256GCM(),
-                        BlockCiphers.AES128CTR(),
-                        BlockCiphers.AES192CTR(),
-                        BlockCiphers.AES256CTR()));
-            default:
-                return new LinkedList<>(Arrays.<Factory.Named<Cipher>>asList(
-                        ChachaPolyCiphers.CHACHA_POLY_OPENSSH(),
-                        GcmCiphers.AES256GCM(),
-                        GcmCiphers.AES128GCM()));
-        }
-    }
-
-    private static List<Factory.Named<Cipher>> legacyCiphers() {
-        return new LinkedList<>(Arrays.<Factory.Named<Cipher>>asList(
-                ChachaPolyCiphers.CHACHA_POLY_OPENSSH(),
-                BlockCiphers.AES128CBC(),
-                BlockCiphers.AES128CTR(),
-                BlockCiphers.AES192CBC(),
-                BlockCiphers.AES192CTR(),
-                BlockCiphers.AES256CBC(),
-                BlockCiphers.AES256CTR(),
-                GcmCiphers.AES128GCM(),
-                GcmCiphers.AES256GCM(),
-                BlockCiphers.BlowfishCBC(),
-                BlockCiphers.BlowfishCTR(),
-                BlockCiphers.Cast128CBC(),
-                BlockCiphers.Cast128CTR(),
-                BlockCiphers.IDEACBC(),
-                BlockCiphers.IDEACTR(),
-                BlockCiphers.Serpent128CBC(),
-                BlockCiphers.Serpent128CTR(),
-                BlockCiphers.Serpent192CBC(),
-                BlockCiphers.Serpent192CTR(),
-                BlockCiphers.Serpent256CBC(),
-                BlockCiphers.Serpent256CTR(),
-                BlockCiphers.TripleDESCBC(),
-                BlockCiphers.TripleDESCTR(),
-                BlockCiphers.Twofish128CBC(),
-                BlockCiphers.Twofish128CTR(),
-                BlockCiphers.Twofish192CBC(),
-                BlockCiphers.Twofish192CTR(),
-                BlockCiphers.Twofish256CBC(),
-                BlockCiphers.Twofish256CTR(),
-                BlockCiphers.TwofishCBC(),
-                StreamCiphers.Arcfour(),
-                StreamCiphers.Arcfour128(),
-                StreamCiphers.Arcfour256())
-        );
+        return securityProfile.getCipherFactories();
     }
 
     protected void initCipherFactories() {
-        List<Factory.Named<Cipher>> avail = getDefaultCipherFactories();
-
-        final ListIterator<Factory.Named<Cipher>> factories = avail.listIterator();
-        while (factories.hasNext()) {
-            final Factory.Named<Cipher> factory = factories.next();
-            try {
-                final Cipher cipher = factory.create();
-                final byte[] key = new byte[cipher.getBlockSize()];
-                final byte[] iv = new byte[cipher.getIVSize()];
-                cipher.init(Cipher.Mode.Encrypt, key, iv);
-            } catch (Exception e) {
-                log.info("Cipher [{}] disabled: {}", factory.getName(), Optional.ofNullable(e.getCause()).map(Throwable::getMessage), e);
-                factories.remove();
-            }
-        }
-
-        setCipherFactories(avail);
-        log.debug("Available Ciphers {}", avail);
+        final List<Factory.Named<Cipher>> available = SecurityProfile.availableCiphers(getDefaultCipherFactories(), log);
+        setCipherFactories(available);
+        log.debug("Available Ciphers {}", available);
     }
 
     protected void initMACFactories() {
-        switch (securityProfile) {
-            case LEGACY:
-                setMACFactories(legacyMacs());
-                break;
-            case DEFAULT:
-                setMACFactories(Macs.HMACSHA2256Etm(), Macs.HMACSHA2512Etm(), Macs.HMACSHA2256(), Macs.HMACSHA2512());
-                break;
-            default:
-                setMACFactories(Macs.HMACSHA2512Etm(), Macs.HMACSHA2256Etm());
-                break;
-        }
-    }
-
-    private static List<Factory.Named<MAC>> legacyMacs() {
-        return Arrays.<Factory.Named<MAC>>asList(
-                Macs.HMACSHA1(),
-                Macs.HMACSHA1Etm(),
-                Macs.HMACSHA196(),
-                Macs.HMACSHA196Etm(),
-                Macs.HMACMD5(),
-                Macs.HMACMD5Etm(),
-                Macs.HMACMD596(),
-                Macs.HMACMD596Etm(),
-                Macs.HMACSHA2256(),
-                Macs.HMACSHA2256Etm(),
-                Macs.HMACSHA2512(),
-                Macs.HMACSHA2512Etm(),
-                Macs.HMACRIPEMD160(),
-                Macs.HMACRIPEMD160Etm(),
-                Macs.HMACRIPEMD16096(),
-                Macs.HMACRIPEMD160OpenSsh());
+        setMACFactories(securityProfile.getMACFactories());
     }
 
     protected void initCompressionFactories() {

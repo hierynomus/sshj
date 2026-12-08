@@ -133,6 +133,22 @@ public class SecurityProfileTest {
 
     @ParameterizedTest
     @EnumSource(value = SecurityProfile.class, names = {"LEGACY", "DEFAULT", "HARDENED"})
+    public void initAppliesTheProfileToAnyConfig(SecurityProfile profile) {
+        // Start from a config with other algorithms, to see that init replaces them.
+        final ConfigImpl config = new DefaultConfig(profile == SecurityProfile.LEGACY
+                ? SecurityProfile.HARDENED : SecurityProfile.LEGACY);
+        final DefaultConfig expected = new DefaultConfig(profile);
+
+        profile.init(config);
+
+        assertEquals(names(expected.getKeyExchangeFactories()), names(config.getKeyExchangeFactories()));
+        assertEquals(names(expected.getKeyAlgorithms()), names(config.getKeyAlgorithms()));
+        assertEquals(names(expected.getCipherFactories()), names(config.getCipherFactories()));
+        assertEquals(names(expected.getMACFactories()), names(config.getMACFactories()));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SecurityProfile.class, names = {"LEGACY", "DEFAULT", "HARDENED"})
     public void connectsToCurrentServer(SecurityProfile profile) throws Exception {
         final SSHClient client = fixture.setupClient(new DefaultConfig(profile));
         fixture.connectClient(client);

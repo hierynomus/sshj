@@ -89,7 +89,8 @@ SSHClient client = new SSHClient(new DefaultConfig(SecurityProfile.HARDENED));
   Only the key exchange is post-quantum, not the host and user keys. Creating the config fails if the runtime has no
   ML-KEM support (see below).
 
-Any profile can still be adjusted with the setters on `Config`.
+Any profile can still be adjusted with the setters on `Config`, and `SecurityProfile.HARDENED.init(config)` applies a profile's
+algorithms to a config you built yourself. Each profile also exposes its lists, for example `SecurityProfile.DEFAULT.getCipherFactories()`.
 
 == Supported algorithms
 Implementations / adapters for the following algorithms are included:
