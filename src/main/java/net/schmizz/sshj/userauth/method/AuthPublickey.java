@@ -37,6 +37,21 @@ public class AuthPublickey
         super("publickey", kProv);
     }
 
+    private volatile boolean signedRequestSent;
+
+    @Override
+    public void request()
+            throws UserAuthException, TransportException {
+        signedRequestSent = false;
+        super.request();
+    }
+
+    /** The server can only accept this method once it has seen the signed request. */
+    @Override
+    public boolean isSuccessAcceptable() {
+        return signedRequestSent;
+    }
+
     /** Internal use. */
     @Override
     public void handle(Message cmd, SSHPacket buf)
@@ -71,7 +86,9 @@ public class AuthPublickey
     private void sendSignedReq()
             throws UserAuthException, TransportException {
         log.debug("Key acceptable, sending signed request");
-        params.getTransport().write(putSig(buildReq(true)));
+        final SSHPacket signedReq = putSig(buildReq(true));
+        signedRequestSent = true;
+        params.getTransport().write(signedReq);
     }
 
     /** Builds a feeler request (sans signature). */

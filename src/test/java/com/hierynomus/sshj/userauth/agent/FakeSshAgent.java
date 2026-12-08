@@ -36,7 +36,7 @@ import java.util.List;
  * signs with software keys. This lets the agent auth path be tested end-to-end against a real SSH
  * server without any external agent process or hardware.
  */
-class FakeSshAgent implements Closeable {
+public class FakeSshAgent implements Closeable {
 
     private static final byte SSH_AGENT_FAILURE = 5;
     private static final byte SSH_AGENTC_REQUEST_IDENTITIES = 11;
@@ -65,7 +65,7 @@ class FakeSshAgent implements Closeable {
     private final OutputStream clientOut;
     private final Thread thread;
 
-    FakeSshAgent() throws IOException {
+    public FakeSshAgent() throws IOException {
         PipedInputStream clientToAgent = new PipedInputStream(1 << 16);
         PipedOutputStream clientWrites = new PipedOutputStream(clientToAgent);
         PipedInputStream agentToClient = new PipedInputStream(1 << 16);
@@ -80,19 +80,19 @@ class FakeSshAgent implements Closeable {
         this.thread.setDaemon(true);
     }
 
-    FakeSshAgent addIdentity(PublicKey publicKey, PrivateKey privateKey, String comment) {
+    public FakeSshAgent addIdentity(PublicKey publicKey, PrivateKey privateKey, String comment) {
         byte[] keyBlob = new Buffer.PlainBuffer().putPublicKey(publicKey).getCompactData();
         Signature signature = signatureFor(KeyType.fromKey(publicKey));
         identities.add(new Identity(keyBlob, comment, privateKey, signature));
         return this;
     }
 
-    FakeSshAgent start() {
+    public FakeSshAgent start() {
         thread.start();
         return this;
     }
 
-    AgentConnection connection() {
+    public AgentConnection connection() {
         return new AgentConnection() {
             @Override
             public InputStream getInputStream() {

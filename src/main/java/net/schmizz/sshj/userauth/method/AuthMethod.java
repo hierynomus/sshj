@@ -45,5 +45,16 @@ public interface AuthMethod
     /** @return whether authentication should be reattempted if it failed. */
     boolean shouldRetry();
 
+    /**
+     * Whether the server may report success now. A method that has to prove something before the server can accept
+     * it, such as {@code publickey} signing with its key, returns {@code false} until it has done so; the client
+     * then disconnects instead of considering itself authenticated (RFC 4252, section 7).
+     *
+     * @return {@code true} by default
+     */
+    default boolean isSuccessAcceptable() {
+        return true;
+    }
+
     void setLoggerFactory(LoggerFactory loggerFactory);
 }

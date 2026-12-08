@@ -52,6 +52,7 @@ public class AuthAgent extends KeyedAuthMethod {
 
     private final AgentProxy agent;
     private final AgentIdentity identity;
+    private volatile boolean signedRequestSent;
 
     public AuthAgent(AgentProxy agent, AgentIdentity identity) {
         super("publickey", new AgentKeyProvider(identity));
@@ -100,7 +101,20 @@ public class AuthAgent extends KeyedAuthMethod {
         }
         // The agent returns a fully formed SSH signature value; write it as a single string.
         req.putString(signature);
+        signedRequestSent = true;
         params.getTransport().write(req);
+    }
+
+    @Override
+    public void request() throws UserAuthException, TransportException {
+        signedRequestSent = false;
+        super.request();
+    }
+
+    /** The server can only accept this method once it has seen the signed request. */
+    @Override
+    public boolean isSuccessAcceptable() {
+        return signedRequestSent;
     }
 
     @Override
