@@ -16,6 +16,7 @@
 package net.schmizz.sshj.signature;
 
 import net.schmizz.sshj.DefaultConfig;
+import net.schmizz.sshj.SecurityProfile;
 import net.schmizz.sshj.common.Buffer;
 import net.schmizz.sshj.common.Factory;
 import org.junit.jupiter.api.Test;
@@ -78,8 +79,9 @@ public class SignatureRSATest {
     }
 
     @Test
-    public void testDefaultConfigPrefersSHA2CERTOverLegacy() {
-        List<String> names = Factory.Named.Util.getNames(new DefaultConfig().getKeyAlgorithms());
+    public void testLegacyProfilePrefersSHA2CERTOverSHA1() {
+        // Only the LEGACY profile still offers the SHA-1 certificate algorithm.
+        List<String> names = Factory.Named.Util.getNames(new DefaultConfig(SecurityProfile.LEGACY).getKeyAlgorithms());
         int sha512 = names.indexOf("rsa-sha2-512-cert-v01@openssh.com");
         int sha256 = names.indexOf("rsa-sha2-256-cert-v01@openssh.com");
         int legacy = names.indexOf("ssh-rsa-cert-v01@openssh.com");
