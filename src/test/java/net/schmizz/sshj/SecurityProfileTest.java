@@ -15,6 +15,7 @@
  */
 package net.schmizz.sshj;
 
+import com.hierynomus.sshj.signature.SignatureMLDSA;
 import com.hierynomus.sshj.test.BouncyCastle;
 import com.hierynomus.sshj.test.MLKEM;
 import com.hierynomus.sshj.test.SshServerExtension;
@@ -118,7 +119,13 @@ public class SecurityProfileTest {
 
         assertEquals(Arrays.asList(MLKEM_KEX, "ext-info-c"), names(config.getKeyExchangeFactories()));
         final DefaultConfig hardened = new DefaultConfig(SecurityProfile.HARDENED);
-        assertEquals(names(hardened.getKeyAlgorithms()), names(config.getKeyAlgorithms()));
+        // ML-DSA keys first where the runtime supports them, then the classical keys of HARDENED.
+        final List<String> keyAlgorithms = new ArrayList<>();
+        if (SignatureMLDSA.ParameterSet.MLDSA65.isSupported()) {
+            keyAlgorithms.addAll(Arrays.asList("ssh-mldsa-65", "ssh-mldsa-87", "ssh-mldsa-44"));
+        }
+        keyAlgorithms.addAll(names(hardened.getKeyAlgorithms()));
+        assertEquals(keyAlgorithms, names(config.getKeyAlgorithms()));
         assertEquals(names(hardened.getCipherFactories()), names(config.getCipherFactories()));
         assertEquals(names(hardened.getMACFactories()), names(config.getMACFactories()));
     }

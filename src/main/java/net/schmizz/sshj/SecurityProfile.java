@@ -17,6 +17,7 @@ package net.schmizz.sshj;
 
 import com.hierynomus.sshj.key.KeyAlgorithm;
 import com.hierynomus.sshj.key.KeyAlgorithms;
+import com.hierynomus.sshj.signature.SignatureMLDSA;
 import com.hierynomus.sshj.transport.cipher.BlockCiphers;
 import com.hierynomus.sshj.transport.cipher.ChachaPolyCiphers;
 import com.hierynomus.sshj.transport.cipher.GcmCiphers;
@@ -216,12 +217,32 @@ public enum SecurityProfile {
 
     /**
      * {@link #HARDENED}, but with only the hybrid post-quantum key exchange {@code mlkem768x25519-sha256}, so a
-     * connection never falls back to a key exchange that a future quantum computer could break. Only the key
-     * exchange is post-quantum: host and user keys are not. Needs ML-KEM support in the runtime (Java 21+ with an
-     * ML-KEM provider, or Bouncy Castle); {@link #getKeyExchangeFactories()}, and so creating a config with this
-     * profile, fails when it is missing.
+     * connection never falls back to a key exchange that a future quantum computer could break. Needs ML-KEM support
+     * in the runtime (Java 21+ with an ML-KEM provider, or Bouncy Castle); {@link #getKeyExchangeFactories()}, and so
+     * creating a config with this profile, fails when it is missing.
+     * <p>
+     * Where the runtime supports ML-DSA (Bouncy Castle, or the JDK's own in Java 24+ and recent Java 17 and 21
+     * updates), it also prefers the post-quantum host and user key algorithms {@code ssh-mldsa-65},
+     * {@code ssh-mldsa-87} and {@code ssh-mldsa-44}. It still accepts the classical ones of {@link #HARDENED}, since few
+     * servers have ML-DSA host keys yet: authentication with those is not post-quantum.
      */
     POST_QUANTUM {
+        @Override
+        public List<Factory.Named<KeyAlgorithm>> getKeyAlgorithms() {
+            final List<Factory.Named<KeyAlgorithm>> algorithms = new ArrayList<>();
+            if (SignatureMLDSA.ParameterSet.MLDSA65.isSupported()) {
+                algorithms.add(KeyAlgorithms.MLDSA65());
+            }
+            if (SignatureMLDSA.ParameterSet.MLDSA87.isSupported()) {
+                algorithms.add(KeyAlgorithms.MLDSA87());
+            }
+            if (SignatureMLDSA.ParameterSet.MLDSA44.isSupported()) {
+                algorithms.add(KeyAlgorithms.MLDSA44());
+            }
+            algorithms.addAll(modernKeyAlgorithms());
+            return algorithms;
+        }
+
         @Override
         public List<Factory.Named<KeyExchange>> getKeyExchangeFactories() {
             if (!MLKEM768X25519SHA256.isSupported()) {

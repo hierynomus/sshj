@@ -86,8 +86,9 @@ SSHClient client = new SSHClient(new DefaultConfig(SecurityProfile.HARDENED));
   only authenticated encryption (ChaCha20-Poly1305, AES-GCM); only encrypt-then-MAC HMAC-SHA2.
 `POST_QUANTUM`::
   `HARDENED` with `mlkem768x25519-sha256` as the only key exchange, so a connection never falls back to a classical one.
-  Only the key exchange is post-quantum, not the host and user keys. Creating the config fails if the runtime has no
-  ML-KEM support (see below).
+  When the runtime supports ML-DSA it also prefers the `ssh-mldsa-*` host and user keys, but still accepts the classical
+  ones of `HARDENED`, so authentication is only post-quantum with ML-DSA keys. Creating the config fails if the runtime
+  has no ML-KEM support (see below).
 
 Any profile can still be adjusted with the setters on `Config`, and `SecurityProfile.HARDENED.init(config)` applies a profile's
 algorithms to a config you built yourself. Each profile also exposes its lists, for example `SecurityProfile.DEFAULT.getCipherFactories()`.
@@ -119,7 +120,14 @@ SSHJ also supports the following extended (non official) key exchange algorithms
 
 signatures::
   `ssh-rsa`, `ssh-dss`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-ed25519`, `ssh-rsa2-256`, `ssh-rsa2-512`,
-  `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ssh-ed25519@openssh.com` (FIDO/U2F security keys)
+  `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ssh-ed25519@openssh.com` (FIDO/U2F security keys),
+  `ssh-mldsa-44`, `ssh-mldsa-65`, `ssh-mldsa-87`
++
+`ssh-mldsa-*` are the pure ML-DSA (NIST FIPS 204) post-quantum signatures from
+https://datatracker.ietf.org/doc/draft-sfluhrer-ssh-mldsa[draft-sfluhrer-ssh-mldsa]. They need a JCA provider for ML-DSA
+(Bouncy Castle, or the JDK's own in Java 24+ and recent Java 17 and 21 updates) and are only offered by the
+`POST_QUANTUM` profile. sshj reads and writes ML-DSA public keys; it cannot yet load ML-DSA private key files, as the
+draft defines no private key format.
 
 mac::
   `hmac-md5`, `hmac-md5-96`, `hmac-sha1`, `hmac-sha1-96`, `hmac-sha2-256`, `hmac-sha2-512`, `hmac-ripemd160`, `hmac-ripemd160@openssh.com`

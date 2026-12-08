@@ -16,6 +16,7 @@
 package com.hierynomus.sshj.key;
 
 import com.hierynomus.sshj.signature.SignatureEdDSA;
+import com.hierynomus.sshj.signature.SignatureMLDSA;
 import com.hierynomus.sshj.signature.SignatureSkEcdsa;
 import com.hierynomus.sshj.signature.SignatureSkEd25519;
 import net.schmizz.sshj.common.KeyType;
@@ -42,6 +43,9 @@ public class KeyAlgorithms {
     public static Factory ECDSASHANistp521CertV01() { return new Factory(KeyType.ECDSA521_CERT.toString(), new SignatureECDSA.Factory521(), KeyType.ECDSA521_CERT); }
     public static Factory EdDSA25519() { return new Factory(KeyType.ED25519.toString(), new SignatureEdDSA.Factory(), KeyType.ED25519); }
     public static Factory EdDSA25519CertV01() { return new Factory(KeyType.ED25519_CERT.toString(), new SignatureEdDSA.Factory(), KeyType.ED25519_CERT); }
+    public static Factory MLDSA44() { return new Factory(KeyType.MLDSA44.toString(), new SignatureMLDSA.Factory(SignatureMLDSA.ParameterSet.MLDSA44), KeyType.MLDSA44); }
+    public static Factory MLDSA65() { return new Factory(KeyType.MLDSA65.toString(), new SignatureMLDSA.Factory(SignatureMLDSA.ParameterSet.MLDSA65), KeyType.MLDSA65); }
+    public static Factory MLDSA87() { return new Factory(KeyType.MLDSA87.toString(), new SignatureMLDSA.Factory(SignatureMLDSA.ParameterSet.MLDSA87), KeyType.MLDSA87); }
     public static Factory SkSSHEd25519() { return new Factory(KeyType.SK_ED25519.toString(), new SignatureSkEd25519.Factory(), KeyType.SK_ED25519); }
     public static Factory SkECDSANistp256() { return new Factory(KeyType.SK_ECDSA.toString(), new SignatureSkEcdsa.Factory(), KeyType.SK_ECDSA); }
 
