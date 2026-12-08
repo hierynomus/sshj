@@ -119,6 +119,11 @@ public class UserAuthImpl
                     break;
 
                 case USERAUTH_SUCCESS:
+                    if (currentMethod != null && !currentMethod.isSuccessAcceptable()) {
+                        // E.g. success in reply to the unsigned publickey query: the client has proven nothing yet.
+                        throw new TransportException(DisconnectReason.PROTOCOL_ERROR,
+                                "Server reported `" + currentMethod.getName() + "` auth successful before the client completed it");
+                    }
                     // In order to prevent race conditions, we immediately set the authenticated flag on the transport
                     // And change the service before delivering the authenticated promise.
                     // Should fix https://github.com/hierynomus/sshj/issues/237
