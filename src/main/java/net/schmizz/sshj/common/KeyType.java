@@ -174,13 +174,13 @@ public enum KeyType {
         @Override
         public PublicKey readPubKeyFromBuffer(Buffer<?> buf) throws GeneralSecurityException {
             try {
-                final int keyLen = buf.readUInt32AsInt();
-                final byte[] publicKeyBinary = new byte[keyLen];
-                buf.readRawBytes(publicKeyBinary);
+                // readBytes bounds the length and checks the bytes are there before allocating: the key comes
+                // from the server, before it is verified.
+                final byte[] publicKeyBinary = buf.readBytes();
                 if (log.isDebugEnabled()) {
                     log.debug(String.format("Key algo: %s, Key curve: 25519, Key Len: %s\np: %s",
                             sType,
-                            keyLen,
+                            publicKeyBinary.length,
                             Arrays.toString(publicKeyBinary))
                     );
                 }
@@ -247,9 +247,7 @@ public enum KeyType {
         @Override
         public PublicKey readPubKeyFromBuffer(Buffer<?> buf) throws GeneralSecurityException {
             try {
-                final int keyLen = buf.readUInt32AsInt();
-                final byte[] publicKeyBinary = new byte[keyLen];
-                buf.readRawBytes(publicKeyBinary);
+                final byte[] publicKeyBinary = buf.readBytes();
                 final PublicKey delegate = Ed25519KeyFactory.getPublicKey(publicKeyBinary);
                 final String application = buf.readString();
                 return new SecurityKeyPublicKey(delegate, application);

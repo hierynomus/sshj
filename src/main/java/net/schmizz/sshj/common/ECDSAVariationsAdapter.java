@@ -55,16 +55,19 @@ class ECDSAVariationsAdapter {
         try {
             // final String algo = buf.readString(); it has been already read
             final String curveName = buf.readString();
-            final int keyLen = buf.readUInt32AsInt();
-            final byte x04 = buf.readByte(); // it must be 0x04, but don't think
-            // we need that check
-            final byte[] x = new byte[(keyLen - 1) / 2];
-            final byte[] y = new byte[(keyLen - 1) / 2];
-            buf.readRawBytes(x);
-            buf.readRawBytes(y);
+            // readBytes bounds the length and checks the bytes are there before allocating: the key comes from
+            // the server, before it is verified.
+            final byte[] q = buf.readBytes();
+            // An uncompressed point: 0x04, then x and y of equal length.
+            if (q.length < 3 || q.length % 2 == 0 || q[0] != 0x04) {
+                throw new GeneralSecurityException("Invalid ECDSA public key point of " + q.length + " bytes");
+            }
+            final int coordinateLength = (q.length - 1) / 2;
+            final byte[] x = Arrays.copyOfRange(q, 1, 1 + coordinateLength);
+            final byte[] y = Arrays.copyOfRange(q, 1 + coordinateLength, q.length);
             if (log.isDebugEnabled()) {
-                log.debug(String.format("Key algo: %s, Key curve: %s, Key Len: %s, 0x04: %s\nx: %s\ny: %s", 
-                        algorithm, curveName, keyLen, x04, Arrays.toString(x), Arrays.toString(y)));
+                log.debug(String.format("Key algo: %s, Key curve: %s, Key Len: %s\nx: %s\ny: %s",
+                        algorithm, curveName, q.length, Arrays.toString(x), Arrays.toString(y)));
             }
 
             if (!SUPPORTED_CURVES.containsValue(curveName)) {
