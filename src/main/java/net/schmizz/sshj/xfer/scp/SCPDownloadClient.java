@@ -38,9 +38,15 @@ public class SCPDownloadClient extends AbstractSCPClient {
         super(engine, bandwidthLimit);
     }
 
-    /** Download a file from {@code sourcePath} on the connected host to {@code targetPath} locally. */
+    /**
+     * Download a file from {@code sourcePath} on the connected host to {@code targetPath} locally.
+     * <p>
+     * The path is single-quoted, so the remote shell takes it literally. To download with wildcards, or a path you
+     * escaped yourself, pass {@link ScpCommandLine.EscapeMode#NoEscape} to
+     * {@link #copy(String, LocalDestFile, ScpCommandLine.EscapeMode)}; never do that with untrusted input.
+     */
     public synchronized int copy(String sourcePath, LocalDestFile targetFile) throws IOException {
-        return copy(sourcePath, targetFile, ScpCommandLine.EscapeMode.NoEscape);
+        return copy(sourcePath, targetFile, ScpCommandLine.EscapeMode.SingleQuote);
     }
 
     public synchronized int copy(String sourcePath, LocalDestFile targetFile, ScpCommandLine.EscapeMode escapeMode)
