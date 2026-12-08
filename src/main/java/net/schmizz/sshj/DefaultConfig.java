@@ -37,6 +37,7 @@ import net.schmizz.sshj.transport.kex.DHGexSHA256;
 import net.schmizz.sshj.transport.kex.ECDHNistP;
 import net.schmizz.sshj.transport.kex.KeyExchange;
 import net.schmizz.sshj.transport.kex.MLKEM768X25519SHA256;
+import net.schmizz.sshj.transport.mac.MAC;
 import net.schmizz.sshj.transport.random.JCERandom;
 import net.schmizz.sshj.transport.random.SingletonRandomFactory;
 import net.schmizz.sshj.userauth.keyprovider.OpenSSHKeyFile;
@@ -49,34 +50,37 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedList;
 import java.util.ListIterator;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 
 /**
- * A {@link net.schmizz.sshj.Config} that is initialized as follows. Items marked with an asterisk are added to the config only if
- * BouncyCastle is in the classpath.
- * <p/>
- * <ul>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setKeyExchangeFactories Key exchange}: {@link net.schmizz.sshj.transport.kex.DHG14}*, {@link net.schmizz.sshj.transport.kex.DHG1}</li>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setCipherFactories Ciphers}: {@link BlockCiphers}, {@link StreamCiphers} [1]</li>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setMACFactories MAC}: {@link net.schmizz.sshj.transport.mac.HMACSHA1}, {@link net.schmizz.sshj.transport.mac.HMACSHA196}, {@link net.schmizz.sshj.transport.mac.HMACMD5}, {@link
- * net.schmizz.sshj.transport.mac.HMACMD596}</li>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setCompressionFactories Compression}: {@link net.schmizz.sshj.transport.compression.NoneCompression}</li>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setKeyAlgorithms KeyAlgorithm}: {@link net.schmizz.sshj.signature.SignatureRSA}, {@link net.schmizz.sshj.signature.SignatureDSA}</li>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setRandomFactory BC}: {@link net.schmizz.sshj.transport.random.BouncyCastleRandom}* or {@link net.schmizz.sshj.transport.random.JCERandom}</li>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setRandomFactory BCFIPS}: {@link net.schmizz.sshj.transport.random.BouncyCastleFipsRandom}* or {@link net.schmizz.sshj.transport.random.JCERandom}</li>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setFileKeyProviderFactories Key file support}: {@link net.schmizz.sshj.userauth.keyprovider.PKCS8KeyFile}*, {@link
- * net.schmizz.sshj.userauth.keyprovider.OpenSSHKeyFile}*</li>
- * <li>{@link net.schmizz.sshj.ConfigImpl#setVersion Client version}: {@code "NET_3_0"}</li>
- * </ul>
- * <p/>
+ * A {@link Config} with the algorithms of a {@link SecurityProfile}, plus the key file formats, random source and
+ * keep-alive that sshj uses by default.
+ * <p>
+ * {@code new DefaultConfig()} uses {@link SecurityProfile#DEFAULT}; pass a profile to pick another, for example
+ * {@code new DefaultConfig(SecurityProfile.LEGACY)} to talk to an old server. Subclasses can still override the
+ * {@code init...} methods, and {@link #getSecurityProfile()} tells them which profile was asked for.
  */
 public class DefaultConfig
         extends ConfigImpl {
 
     private Logger log;
 
+    private final SecurityProfile securityProfile;
+
+    /** A config with the {@link SecurityProfile#DEFAULT} algorithms. */
     public DefaultConfig() {
+        this(SecurityProfile.DEFAULT);
+    }
+
+    /**
+     * A config with the algorithms of {@code securityProfile}.
+     *
+     * @throws IllegalStateException for {@link SecurityProfile#POST_QUANTUM} when the runtime has no ML-KEM support
+     */
+    public DefaultConfig(SecurityProfile securityProfile) {
+        this.securityProfile = Objects.requireNonNull(securityProfile, "securityProfile");
         setLoggerFactory(LoggerFactory.DEFAULT);
         setVersion(readVersionFromProperties());
         initKeyExchangeFactories();
@@ -87,6 +91,11 @@ public class DefaultConfig
         initCompressionFactories();
         initMACFactories();
         setKeepAliveProvider(KeepAliveProvider.HEARTBEAT);
+    }
+
+    /** The profile this config was created with. */
+    public SecurityProfile getSecurityProfile() {
+        return securityProfile;
     }
 
     private String readVersionFromProperties() {
@@ -111,8 +120,33 @@ public class DefaultConfig
         final List<Factory.Named<KeyExchange>> factories = new ArrayList<>();
         if (MLKEM768X25519SHA256.isSupported()) {
             factories.add(new MLKEM768X25519SHA256.Factory());
+        } else if (securityProfile == SecurityProfile.POST_QUANTUM) {
+            throw new IllegalStateException("The POST_QUANTUM security profile needs the mlkem768x25519-sha256 key "
+                    + "exchange, which this runtime does not support: it requires a JCA provider for ML-KEM-768 plus "
+                    + "either Java 21+ (javax.crypto.KEM) or Bouncy Castle PQC on the classpath");
         }
-        factories.addAll(Arrays.<Factory.Named<KeyExchange>>asList(
+        switch (securityProfile) {
+            case LEGACY:
+            case DEFAULT:
+                factories.addAll(legacyKeyExchanges());
+                break;
+            case HARDENED:
+                factories.addAll(Arrays.<Factory.Named<KeyExchange>>asList(
+                        new Curve25519SHA256.Factory(),
+                        new Curve25519SHA256.FactoryLibSsh(),
+                        DHGroups.Group18SHA512(),
+                        DHGroups.Group16SHA512()));
+                break;
+            case POST_QUANTUM:
+                break;
+        }
+        // Not a key exchange: tells the server the client wants SSH_MSG_EXT_INFO (RFC 8308).
+        factories.add(new ExtInfoClientFactory());
+        setKeyExchangeFactories(factories);
+    }
+
+    private static List<Factory.Named<KeyExchange>> legacyKeyExchanges() {
+        return Arrays.<Factory.Named<KeyExchange>>asList(
                 new Curve25519SHA256.Factory(),
                 new Curve25519SHA256.FactoryLibSsh(),
                 new DHGexSHA256.Factory(),
@@ -134,14 +168,41 @@ public class DefaultConfig
                 ExtendedDHGroups.Group16SHA256(),
                 ExtendedDHGroups.Group16SHA384AtSSH(),
                 ExtendedDHGroups.Group16SHA512AtSSH(),
-                ExtendedDHGroups.Group18SHA512AtSSH(),
-                new ExtInfoClientFactory()
-        ));
-        setKeyExchangeFactories(factories);
+                ExtendedDHGroups.Group18SHA512AtSSH());
     }
 
     protected void initKeyAlgorithms() {
-        setKeyAlgorithms(Arrays.<Factory.Named<KeyAlgorithm>>asList(
+        switch (securityProfile) {
+            case LEGACY:
+            case DEFAULT:
+                setKeyAlgorithms(legacyKeyAlgorithms());
+                break;
+            default:
+                setKeyAlgorithms(modernKeyAlgorithms());
+                break;
+        }
+    }
+
+    private static List<Factory.Named<KeyAlgorithm>> modernKeyAlgorithms() {
+        return Arrays.<Factory.Named<KeyAlgorithm>>asList(
+                KeyAlgorithms.EdDSA25519CertV01(),
+                KeyAlgorithms.EdDSA25519(),
+                KeyAlgorithms.SkSSHEd25519(),
+                KeyAlgorithms.SkECDSANistp256(),
+                KeyAlgorithms.ECDSASHANistp521CertV01(),
+                KeyAlgorithms.ECDSASHANistp521(),
+                KeyAlgorithms.ECDSASHANistp384CertV01(),
+                KeyAlgorithms.ECDSASHANistp384(),
+                KeyAlgorithms.ECDSASHANistp256CertV01(),
+                KeyAlgorithms.ECDSASHANistp256(),
+                KeyAlgorithms.RSASHA512(),
+                KeyAlgorithms.RSASHA256(),
+                KeyAlgorithms.RSASHA512CertV01(),
+                KeyAlgorithms.RSASHA256CertV01());
+    }
+
+    private static List<Factory.Named<KeyAlgorithm>> legacyKeyAlgorithms() {
+        return Arrays.<Factory.Named<KeyAlgorithm>>asList(
                 KeyAlgorithms.EdDSA25519CertV01(),
                 KeyAlgorithms.EdDSA25519(),
                 KeyAlgorithms.SkSSHEd25519(),
@@ -159,7 +220,7 @@ public class DefaultConfig
                 KeyAlgorithms.SSHRSACertV01(),
                 KeyAlgorithms.SSHDSSCertV01(),
                 KeyAlgorithms.SSHRSA(),
-                KeyAlgorithms.SSHDSA()));
+                KeyAlgorithms.SSHDSA());
     }
 
     protected void initRandomFactory() {
@@ -175,7 +236,21 @@ public class DefaultConfig
         );
     }
 
+    /** The ciphers of the security profile, before the ones the runtime cannot provide are dropped. */
     protected List<Factory.Named<Cipher>> getDefaultCipherFactories() {
+        switch (securityProfile) {
+            case LEGACY:
+            case DEFAULT:
+                return legacyCiphers();
+            default:
+                return new LinkedList<>(Arrays.<Factory.Named<Cipher>>asList(
+                        ChachaPolyCiphers.CHACHA_POLY_OPENSSH(),
+                        GcmCiphers.AES256GCM(),
+                        GcmCiphers.AES128GCM()));
+        }
+    }
+
+    private static List<Factory.Named<Cipher>> legacyCiphers() {
         return new LinkedList<>(Arrays.<Factory.Named<Cipher>>asList(
                 ChachaPolyCiphers.CHACHA_POLY_OPENSSH(),
                 BlockCiphers.AES128CBC(),
@@ -235,7 +310,19 @@ public class DefaultConfig
     }
 
     protected void initMACFactories() {
-        setMACFactories(
+        switch (securityProfile) {
+            case LEGACY:
+            case DEFAULT:
+                setMACFactories(legacyMacs());
+                break;
+            default:
+                setMACFactories(Macs.HMACSHA2512Etm(), Macs.HMACSHA2256Etm());
+                break;
+        }
+    }
+
+    private static List<Factory.Named<MAC>> legacyMacs() {
+        return Arrays.<Factory.Named<MAC>>asList(
                 Macs.HMACSHA1(),
                 Macs.HMACSHA1Etm(),
                 Macs.HMACSHA196(),
@@ -251,8 +338,7 @@ public class DefaultConfig
                 Macs.HMACRIPEMD160(),
                 Macs.HMACRIPEMD160Etm(),
                 Macs.HMACRIPEMD16096(),
-                Macs.HMACRIPEMD160OpenSsh()
-        );
+                Macs.HMACRIPEMD160OpenSsh());
     }
 
     protected void initCompressionFactories() {

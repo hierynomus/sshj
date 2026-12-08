@@ -1,0 +1,182 @@
+/*
+ * Copyright (C)2009 - SSHJ Contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.schmizz.sshj;
+
+import com.hierynomus.sshj.test.BouncyCastle;
+import com.hierynomus.sshj.test.MLKEM;
+import com.hierynomus.sshj.test.SshServerExtension;
+import net.schmizz.sshj.common.Factory;
+import org.apache.sshd.common.kex.BuiltinDHFactories;
+import org.apache.sshd.server.kex.DHGServer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIf;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/**
+ * Pins the algorithms of each {@link SecurityProfile}, so that changing one is a deliberate, reviewed change, and
+ * checks that each profile can connect to a current server.
+ */
+public class SecurityProfileTest {
+
+    @RegisterExtension
+    public SshServerExtension fixture = new SshServerExtension();
+
+    private static final String MLKEM_KEX = "mlkem768x25519-sha256";
+
+    @Test
+    public void noArgumentConstructorUsesDefaultProfile() {
+        assertSame(SecurityProfile.DEFAULT, new DefaultConfig().getSecurityProfile());
+        assertEquals(names(new DefaultConfig(SecurityProfile.DEFAULT).getKeyExchangeFactories()),
+                names(new DefaultConfig().getKeyExchangeFactories()));
+    }
+
+    @Test
+    public void legacyKeepsEverything() {
+        final DefaultConfig config = new DefaultConfig(SecurityProfile.LEGACY);
+
+        assertEquals(withOptionalMlKem("curve25519-sha256", "curve25519-sha256@libssh.org",
+                        "diffie-hellman-group-exchange-sha256", "ecdh-sha2-nistp521", "ecdh-sha2-nistp384",
+                        "ecdh-sha2-nistp256", "diffie-hellman-group-exchange-sha1", "diffie-hellman-group1-sha1",
+                        "diffie-hellman-group14-sha1", "diffie-hellman-group14-sha256",
+                        "diffie-hellman-group15-sha512", "diffie-hellman-group16-sha512",
+                        "diffie-hellman-group17-sha512", "diffie-hellman-group18-sha512",
+                        "diffie-hellman-group14-sha256@ssh.com", "diffie-hellman-group15-sha256",
+                        "diffie-hellman-group15-sha256@ssh.com", "diffie-hellman-group15-sha384@ssh.com",
+                        "diffie-hellman-group16-sha256", "diffie-hellman-group16-sha384@ssh.com",
+                        "diffie-hellman-group16-sha512@ssh.com", "diffie-hellman-group18-sha512@ssh.com",
+                        "ext-info-c"),
+                names(config.getKeyExchangeFactories()));
+        assertTrue(names(config.getKeyAlgorithms()).containsAll(Arrays.asList("ssh-rsa", "ssh-dss")));
+        assertTrue(names(config.getCipherFactories()).contains("aes128-cbc"));
+        assertTrue(names(config.getMACFactories()).containsAll(Arrays.asList("hmac-sha1", "hmac-md5")));
+    }
+
+    @Test
+    public void hardenedOffersOnlyStrongAlgorithms() {
+        final DefaultConfig config = new DefaultConfig(SecurityProfile.HARDENED);
+
+        assertEquals(withOptionalMlKem("curve25519-sha256", "curve25519-sha256@libssh.org",
+                        "diffie-hellman-group18-sha512", "diffie-hellman-group16-sha512", "ext-info-c"),
+                names(config.getKeyExchangeFactories()));
+        assertEquals(MODERN_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
+        assertEquals(Arrays.asList("chacha20-poly1305@openssh.com", "aes256-gcm@openssh.com",
+                "aes128-gcm@openssh.com"), names(config.getCipherFactories()));
+        assertEquals(Arrays.asList("hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com"),
+                names(config.getMACFactories()));
+    }
+
+    @Test
+    @EnabledIf(MLKEM.SUPPORTED)
+    public void postQuantumOffersOnlyHybridKeyExchange() {
+        final DefaultConfig config = new DefaultConfig(SecurityProfile.POST_QUANTUM);
+
+        assertEquals(Arrays.asList(MLKEM_KEX, "ext-info-c"), names(config.getKeyExchangeFactories()));
+        final DefaultConfig hardened = new DefaultConfig(SecurityProfile.HARDENED);
+        assertEquals(names(hardened.getKeyAlgorithms()), names(config.getKeyAlgorithms()));
+        assertEquals(names(hardened.getCipherFactories()), names(config.getCipherFactories()));
+        assertEquals(names(hardened.getMACFactories()), names(config.getMACFactories()));
+    }
+
+    @Test
+    @DisabledIf(MLKEM.SUPPORTED)
+    public void postQuantumRefusesToFallBack() {
+        final IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> new DefaultConfig(SecurityProfile.POST_QUANTUM));
+        assertTrue(e.getMessage().contains(MLKEM_KEX), e.getMessage());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SecurityProfile.class, names = {"LEGACY", "DEFAULT", "HARDENED"})
+    public void connectsToCurrentServer(SecurityProfile profile) throws Exception {
+        final SSHClient client = fixture.setupClient(new DefaultConfig(profile));
+        fixture.connectClient(client);
+        client.authPassword("test", "test");
+
+        assertTrue(client.isAuthenticated());
+    }
+
+    @Test
+    @EnabledIf(MLKEM.SUPPORTED)
+    @DisabledIf(value = BouncyCastle.ABSENT, disabledReason = BouncyCastle.REASON)
+    public void postQuantumConnectsToServerOfferingMlKem() throws Exception {
+        // The test server implements ML-KEM with Bouncy Castle; offer it alongside its other key exchanges.
+        final List<org.apache.sshd.common.kex.KeyExchangeFactory> kex =
+                new ArrayList<>(fixture.getServer().getKeyExchangeFactories());
+        kex.add(0, DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519));
+        fixture.getServer().setKeyExchangeFactories(kex);
+
+        final SSHClient client = fixture.setupClient(new DefaultConfig(SecurityProfile.POST_QUANTUM));
+        fixture.connectClient(client);
+        client.authPassword("test", "test");
+
+        assertTrue(client.isAuthenticated());
+    }
+
+    @Test
+    public void postQuantumDoesNotConnectToServerWithoutMlKem() throws Exception {
+        assumeTrue(MLKEM.isSupported(), MLKEM.REASON);
+        final List<org.apache.sshd.common.kex.KeyExchangeFactory> kex =
+                new ArrayList<>(fixture.getServer().getKeyExchangeFactories());
+        kex.removeIf(f -> f.getName().startsWith("mlkem"));
+        fixture.getServer().setKeyExchangeFactories(kex);
+
+        final SSHClient client = fixture.setupClient(new DefaultConfig(SecurityProfile.POST_QUANTUM));
+
+        assertThrows(Exception.class, () -> fixture.connectClient(client));
+        assertFalse(client.isAuthenticated());
+    }
+
+    static final List<String> MODERN_KEY_ALGORITHMS = Collections.unmodifiableList(Arrays.asList(
+            "ssh-ed25519-cert-v01@openssh.com", "ssh-ed25519", "sk-ssh-ed25519@openssh.com",
+            "sk-ecdsa-sha2-nistp256@openssh.com",
+            "ecdsa-sha2-nistp521-cert-v01@openssh.com", "ecdsa-sha2-nistp521",
+            "ecdsa-sha2-nistp384-cert-v01@openssh.com", "ecdsa-sha2-nistp384",
+            "ecdsa-sha2-nistp256-cert-v01@openssh.com", "ecdsa-sha2-nistp256",
+            "rsa-sha2-512", "rsa-sha2-256",
+            "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com"));
+
+    static List<String> withOptionalMlKem(String... rest) {
+        final List<String> expected = new ArrayList<>();
+        if (MLKEM.isSupported()) {
+            expected.add(MLKEM_KEX);
+        }
+        expected.addAll(Arrays.asList(rest));
+        return expected;
+    }
+
+    static List<String> names(List<? extends Factory.Named<?>> factories) {
+        final List<String> names = new ArrayList<>();
+        for (Factory.Named<?> factory : factories) {
+            names.add(factory.getName());
+        }
+        return names;
+    }
+}
