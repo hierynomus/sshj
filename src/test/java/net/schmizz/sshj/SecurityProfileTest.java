@@ -90,7 +90,7 @@ public class SecurityProfileTest {
                 names(config.getKeyExchangeFactories()));
         // No SHA-1 RSA signatures (ssh-rsa) and no DSA.
         assertEquals(MODERN_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
-        assertEquals(Arrays.asList("chacha20-poly1305@openssh.com", "aes128-gcm@openssh.com",
+        assertEquals(availableCiphers("chacha20-poly1305@openssh.com", "aes128-gcm@openssh.com",
                 "aes256-gcm@openssh.com", "aes128-ctr", "aes192-ctr", "aes256-ctr"),
                 names(config.getCipherFactories()));
         assertEquals(Arrays.asList("hmac-sha2-256-etm@openssh.com", "hmac-sha2-512-etm@openssh.com",
@@ -105,7 +105,7 @@ public class SecurityProfileTest {
                         "diffie-hellman-group18-sha512", "diffie-hellman-group16-sha512", "ext-info-c"),
                 names(config.getKeyExchangeFactories()));
         assertEquals(MODERN_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
-        assertEquals(Arrays.asList("chacha20-poly1305@openssh.com", "aes256-gcm@openssh.com",
+        assertEquals(availableCiphers("chacha20-poly1305@openssh.com", "aes256-gcm@openssh.com",
                 "aes128-gcm@openssh.com"), names(config.getCipherFactories()));
         assertEquals(Arrays.asList("hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com"),
                 names(config.getMACFactories()));
@@ -180,6 +180,18 @@ public class SecurityProfileTest {
             "ecdsa-sha2-nistp256-cert-v01@openssh.com", "ecdsa-sha2-nistp256",
             "rsa-sha2-512", "rsa-sha2-256",
             "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com"));
+
+    /**
+     * The given ciphers, in order, without those this runtime cannot provide: DefaultConfig drops a cipher it cannot
+     * initialise, for example chacha20-poly1305 without Bouncy Castle. LEGACY lists every cipher and goes through the
+     * same check, so it tells which are available.
+     */
+    static List<String> availableCiphers(String... ciphers) {
+        final List<String> available = names(new DefaultConfig(SecurityProfile.LEGACY).getCipherFactories());
+        final List<String> expected = new ArrayList<>(Arrays.asList(ciphers));
+        expected.retainAll(available);
+        return expected;
+    }
 
     static List<String> withOptionalMlKem(String... rest) {
         final List<String> expected = new ArrayList<>();
