@@ -31,7 +31,9 @@ public enum SecurityProfile {
     LEGACY,
 
     /**
-     * Modern algorithms that current servers support, close to what the OpenSSH client offers by default: hybrid
+     * Modern algorithms that current servers support, close to what the OpenSSH client offers by default. Unlike
+     * {@link #LEGACY} it leaves out SHA-1 signatures ({@code ssh-rsa}), DSA, SHA-1 key exchanges, CBC modes and the
+     * old ciphers and MACs. It offers hybrid
      * post-quantum key exchange where the runtime supports it, then Curve25519, ECDH and SHA-2 Diffie-Hellman;
      * Ed25519, ECDSA and RSA with SHA-2 keys; ChaCha20-Poly1305, AES-GCM and AES-CTR; HMAC-SHA2.
      */

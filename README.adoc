@@ -66,6 +66,31 @@ NOTE: The built-in unix-domain socket transport requires a Java 16+ runtime. On 
 * scp + complete sftp version 0-3 implementation
 * SSH Extension Negotiation (https://datatracker.ietf.org/doc/html/rfc8308[RFC 8308]): advertises `ext-info-c` and uses the server's `server-sig-algs` extension to prefer public-key signature algorithms the server actually accepts during publickey authentication
 
+== Security profiles
+`new DefaultConfig()` offers modern algorithms only. To pick another set, pass a `SecurityProfile`:
+
+[source,java]
+----
+SSHClient client = new SSHClient(new DefaultConfig(SecurityProfile.HARDENED));
+----
+
+`LEGACY`::
+  Everything SSHJ supports, including SHA-1 signatures (`ssh-rsa`), DSA, `diffie-hellman-group1-sha1`, CBC modes, RC4 and MD5.
+  Use it only for old servers or devices that support nothing better. Before 0.50.0 this was what `DefaultConfig` offered.
+`DEFAULT`::
+  Modern algorithms that current servers support, close to the OpenSSH client defaults: `mlkem768x25519-sha256` when available,
+  Curve25519, ECDH and SHA-2 Diffie-Hellman key exchange; Ed25519, ECDSA and `rsa-sha2-*` keys; ChaCha20-Poly1305, AES-GCM and
+  AES-CTR; HMAC-SHA2.
+`HARDENED`::
+  For servers known to be current: `mlkem768x25519-sha256` when available, Curve25519 and the SHA-512 Diffie-Hellman groups;
+  only authenticated encryption (ChaCha20-Poly1305, AES-GCM); only encrypt-then-MAC HMAC-SHA2.
+`POST_QUANTUM`::
+  `HARDENED` with `mlkem768x25519-sha256` as the only key exchange, so a connection never falls back to a classical one.
+  Only the key exchange is post-quantum, not the host and user keys. Creating the config fails if the runtime has no
+  ML-KEM support (see below).
+
+Any profile can still be adjusted with the setters on `Config`.
+
 == Supported algorithms
 Implementations / adapters for the following algorithms are included:
 
@@ -84,7 +109,8 @@ key exchange::
 combining X25519 with ML-KEM-768 (NIST FIPS 203) as implemented by OpenSSH 9.9+. It is only offered when a working ML-KEM-768
 implementation is reachable at runtime: a JCA provider for ML-KEM-768 plus either the Java 21+ `javax.crypto.KEM` API with a
 registered `ML-KEM` KEM service, or Bouncy Castle PQC (`org.bouncycastle.pqc.crypto.mlkem`) on the classpath. When available it is
-preferred over all other key exchange algorithms, otherwise it is silently omitted from the proposal.
+preferred over all other key exchange algorithms, otherwise it is silently omitted from the proposal
+(except with the `POST_QUANTUM` profile, which then refuses to be created).
 +
 SSHJ also supports the following extended (non official) key exchange algorithms:
 `diffie-hellman-group14-sha256@ssh.com`, `diffie-hellman-group15-sha256`, `diffie-hellman-group15-sha256@ssh.com`, `diffie-hellman-group15-sha384@ssh.com`,

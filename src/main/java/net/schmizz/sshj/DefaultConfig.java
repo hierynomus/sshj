@@ -127,8 +127,19 @@ public class DefaultConfig
         }
         switch (securityProfile) {
             case LEGACY:
-            case DEFAULT:
                 factories.addAll(legacyKeyExchanges());
+                break;
+            case DEFAULT:
+                factories.addAll(Arrays.<Factory.Named<KeyExchange>>asList(
+                        new Curve25519SHA256.Factory(),
+                        new Curve25519SHA256.FactoryLibSsh(),
+                        new ECDHNistP.Factory256(),
+                        new ECDHNistP.Factory384(),
+                        new ECDHNistP.Factory521(),
+                        new DHGexSHA256.Factory(),
+                        DHGroups.Group16SHA512(),
+                        DHGroups.Group18SHA512(),
+                        DHGroups.Group14SHA256()));
                 break;
             case HARDENED:
                 factories.addAll(Arrays.<Factory.Named<KeyExchange>>asList(
@@ -174,7 +185,6 @@ public class DefaultConfig
     protected void initKeyAlgorithms() {
         switch (securityProfile) {
             case LEGACY:
-            case DEFAULT:
                 setKeyAlgorithms(legacyKeyAlgorithms());
                 break;
             default:
@@ -240,8 +250,15 @@ public class DefaultConfig
     protected List<Factory.Named<Cipher>> getDefaultCipherFactories() {
         switch (securityProfile) {
             case LEGACY:
-            case DEFAULT:
                 return legacyCiphers();
+            case DEFAULT:
+                return new LinkedList<>(Arrays.<Factory.Named<Cipher>>asList(
+                        ChachaPolyCiphers.CHACHA_POLY_OPENSSH(),
+                        GcmCiphers.AES128GCM(),
+                        GcmCiphers.AES256GCM(),
+                        BlockCiphers.AES128CTR(),
+                        BlockCiphers.AES192CTR(),
+                        BlockCiphers.AES256CTR()));
             default:
                 return new LinkedList<>(Arrays.<Factory.Named<Cipher>>asList(
                         ChachaPolyCiphers.CHACHA_POLY_OPENSSH(),
@@ -312,8 +329,10 @@ public class DefaultConfig
     protected void initMACFactories() {
         switch (securityProfile) {
             case LEGACY:
-            case DEFAULT:
                 setMACFactories(legacyMacs());
+                break;
+            case DEFAULT:
+                setMACFactories(Macs.HMACSHA2256Etm(), Macs.HMACSHA2512Etm(), Macs.HMACSHA2256(), Macs.HMACSHA2512());
                 break;
             default:
                 setMACFactories(Macs.HMACSHA2512Etm(), Macs.HMACSHA2256Etm());

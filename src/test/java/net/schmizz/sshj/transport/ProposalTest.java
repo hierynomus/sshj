@@ -22,17 +22,18 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import net.schmizz.sshj.DefaultConfig;
+import net.schmizz.sshj.SecurityProfile;
 import net.schmizz.sshj.common.Factory;
 import org.junit.jupiter.api.Test;
 
 public class ProposalTest {
 
     private List<String> configuredKeyAlgorithms() {
-        return Factory.Named.Util.getNames(new DefaultConfig().getKeyAlgorithms());
+        return Factory.Named.Util.getNames(new DefaultConfig(SecurityProfile.LEGACY).getKeyAlgorithms());
     }
 
     private List<String> hostKeyAlgorithmsFor(List<String> knownHostAlgs) {
-        return new Proposal(new DefaultConfig(), knownHostAlgs, false).getHostKeyAlgorithms();
+        return new Proposal(new DefaultConfig(SecurityProfile.LEGACY), knownHostAlgs, false).getHostKeyAlgorithms();
     }
 
     @Test

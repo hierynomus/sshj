@@ -80,6 +80,24 @@ public class SecurityProfileTest {
     }
 
     @Test
+    public void defaultOffersModernAlgorithms() {
+        final DefaultConfig config = new DefaultConfig(SecurityProfile.DEFAULT);
+
+        assertEquals(withOptionalMlKem("curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256",
+                        "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256",
+                        "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512",
+                        "diffie-hellman-group14-sha256", "ext-info-c"),
+                names(config.getKeyExchangeFactories()));
+        // No SHA-1 RSA signatures (ssh-rsa) and no DSA.
+        assertEquals(MODERN_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
+        assertEquals(Arrays.asList("chacha20-poly1305@openssh.com", "aes128-gcm@openssh.com",
+                "aes256-gcm@openssh.com", "aes128-ctr", "aes192-ctr", "aes256-ctr"),
+                names(config.getCipherFactories()));
+        assertEquals(Arrays.asList("hmac-sha2-256-etm@openssh.com", "hmac-sha2-512-etm@openssh.com",
+                "hmac-sha2-256", "hmac-sha2-512"), names(config.getMACFactories()));
+    }
+
+    @Test
     public void hardenedOffersOnlyStrongAlgorithms() {
         final DefaultConfig config = new DefaultConfig(SecurityProfile.HARDENED);
 
