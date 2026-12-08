@@ -29,6 +29,7 @@ import java.util.List;
 public class SCPDownloadClient extends AbstractSCPClient {
 
     private boolean recursiveMode = true;
+    private boolean strictFilenameChecking = true;
 
     SCPDownloadClient(SCPEngine engine) {
         super(engine);
@@ -58,7 +59,9 @@ public class SCPDownloadClient extends AbstractSCPClient {
         engine.cleanSlate();
         try {
             commandLine.withPath(sourcePath, escapeMode);
-            startCopy(targetFile, commandLine);
+            final RequestedNames requested = new RequestedNames(sourcePath, escapeMode,
+                    commandLine.has(ScpCommandLine.Arg.RECURSIVE), strictFilenameChecking);
+            startCopy(targetFile, commandLine, requested);
         } finally {
             engine.exit();
         }
@@ -73,14 +76,29 @@ public class SCPDownloadClient extends AbstractSCPClient {
         this.recursiveMode = recursive;
     }
 
-    private void startCopy(LocalDestFile targetFile, ScpCommandLine commandLine) throws IOException {
+    public boolean getStrictFilenameChecking() {
+        return strictFilenameChecking;
+    }
+
+    /**
+     * Whether the files and directories the server sends must match what was requested, which is the default. Turn
+     * it off, like OpenSSH's {@code scp -T}, only when the server legitimately reports another name, for example
+     * when downloading {@code ~}. Names that would leave the target, such as {@code ..} or ones containing
+     * {@code /}, and {@code .}, are always rejected.
+     */
+    public void setStrictFilenameChecking(boolean strict) {
+        this.strictFilenameChecking = strict;
+    }
+
+    private void startCopy(LocalDestFile targetFile, ScpCommandLine commandLine, RequestedNames requested)
+            throws IOException {
         engine.execSCPWith(commandLine);
 
         engine.signal("Start status OK");
 
         String msg = engine.readMessage();
         do {
-            process(engine.getTransferListener(), null, msg, targetFile);
+            process(engine.getTransferListener(), null, msg, targetFile, requested);
         } while (!(msg = engine.readMessage()).isEmpty());
     }
 
@@ -103,7 +121,9 @@ public class SCPDownloadClient extends AbstractSCPClient {
         return Integer.parseInt(cmd.substring(1), 8);
     }
 
-    private boolean process(TransferListener listener, String bufferedTMsg, String msg, LocalDestFile f)
+    /** @param requested what was asked for, to check top-level names against; {@code null} inside a directory */
+    private boolean process(TransferListener listener, String bufferedTMsg, String msg, LocalDestFile f,
+                            RequestedNames requested)
             throws IOException {
         if (msg.length() < 1) {
             throw new SCPException("Could not parse message `" + msg + "`");
@@ -113,15 +133,15 @@ public class SCPDownloadClient extends AbstractSCPClient {
 
             case 'T':
                 engine.signal("ACK: T");
-                process(listener, msg, engine.readMessage(), f);
+                process(listener, msg, engine.readMessage(), f, requested);
                 break;
 
             case 'C':
-                processFile(listener, msg, bufferedTMsg, f);
+                processFile(listener, msg, bufferedTMsg, f, requested);
                 break;
 
             case 'D':
-                processDirectory(listener, msg, bufferedTMsg, f);
+                processDirectory(listener, msg, bufferedTMsg, f, requested);
                 break;
 
             case 'E':
@@ -140,7 +160,8 @@ public class SCPDownloadClient extends AbstractSCPClient {
         return false;
     }
 
-    private void processDirectory(TransferListener listener, String dMsg, String tMsg, LocalDestFile f)
+    private void processDirectory(TransferListener listener, String dMsg, String tMsg, LocalDestFile f,
+                                  RequestedNames requested)
             throws IOException {
         final List<String> dMsgParts = tokenize(dMsg, 3, true); // D<perms> 0 <dirname>
         final long length = parseLong(dMsgParts.get(1), "dir length");
@@ -148,23 +169,26 @@ public class SCPDownloadClient extends AbstractSCPClient {
         if (length != 0) {
             throw new IOException("Remote SCP command sent strange directory length: " + length);
         }
+        checkName(dirname, true, requested);
 
         final TransferListener dirListener = listener.directory(dirname);
         {
             f = f.getTargetDirectory(dirname);
             engine.signal("ACK: D");
             do {
-            } while (!process(dirListener, null, engine.readMessage(), f));
+            } while (!process(dirListener, null, engine.readMessage(), f, null));
             setAttributes(f, parsePermissions(dMsgParts.get(0)), tMsg);
             engine.signal("ACK: E");
         }
     }
 
-    private void processFile(TransferListener listener, String cMsg, String tMsg, LocalDestFile f)
+    private void processFile(TransferListener listener, String cMsg, String tMsg, LocalDestFile f,
+                             RequestedNames requested)
             throws IOException {
         final List<String> cMsgParts = tokenize(cMsg, 3, true); // C<perms> <size> <filename>
         final long length = parseLong(cMsgParts.get(1), "length");
         final String filename = cMsgParts.get(2);
+        checkName(filename, false, requested);
         {
             f = f.getTargetFile(filename);
             engine.signal("Remote can start transfer");
@@ -177,6 +201,20 @@ public class SCPDownloadClient extends AbstractSCPClient {
             engine.check("Remote agrees transfer done");
             setAttributes(f, parsePermissions(cMsgParts.get(0)), tMsg);
             engine.signal("Transfer done");
+        }
+    }
+
+    /**
+     * Rejects a name that is not a single path component, so that the server cannot write outside the target or
+     * change the target itself, and at the top level one that was not requested (CVE-2019-6111, CVE-2018-20685).
+     */
+    private static void checkName(String name, boolean directory, RequestedNames requested) throws SCPException {
+        if (name.isEmpty() || ".".equals(name) || "..".equals(name) || name.indexOf('/') >= 0) {
+            throw new SCPException("Remote SCP command sent an invalid " + (directory ? "directory" : "file")
+                    + " name: `" + name + "`");
+        }
+        if (requested != null) {
+            requested.check(name, directory);
         }
     }
 
