@@ -120,6 +120,11 @@ public class OpenSSHKnownHosts
 
         final String adjustedHostname = adjustHostname(hostname, port);
 
+        // A revoked key must never be accepted, whatever other entries say; and not offered to be replaced either.
+        if (isRevoked(adjustedHostname, key)) {
+            return false;
+        }
+
         boolean foundApplicableHostEntry = false;
         for (KnownHostEntry e : entries) {
             try {
@@ -140,6 +145,30 @@ public class OpenSSHKnownHosts
         }
 
         return hostKeyUnverifiableAction(adjustedHostname, key);
+    }
+
+    /**
+     * True if a {@code @revoked} entry for the host matches {@code key}, or, for a certificate, its certified key or
+     * the CA key that signed it. As in OpenSSH, the order of the entries does not matter.
+     */
+    @Override
+    public boolean isRevoked(final String hostname, final int port, final PublicKey key) {
+        return isRevoked(adjustHostname(hostname, port), key);
+    }
+
+    private boolean isRevoked(final String adjustedHostname, final PublicKey key) {
+        for (KnownHostEntry e : entries) {
+            try {
+                if (e.isRevoked(adjustedHostname, key)) {
+                    log.warn("Host key for `{}` is revoked by known_hosts entry: {}", adjustedHostname, e.getLine());
+                    return true;
+                }
+            } catch (IOException ioe) {
+                log.error("Error with {}: {}", e, ioe);
+                return true; // Fail closed: we cannot tell whether this entry revokes the key.
+            }
+        }
+        return false;
     }
 
     @Override
@@ -347,6 +376,11 @@ public class OpenSSHKnownHosts
 
         boolean verify(PublicKey key) throws IOException;
 
+        /** Whether this is a {@code @revoked} entry for {@code host} that revokes {@code key}. */
+        default boolean isRevoked(String host, PublicKey key) throws IOException {
+            return false;
+        }
+
         String getLine();
     }
 
@@ -439,11 +473,32 @@ public class OpenSSHKnownHosts
 
         @Override
         public boolean verify(PublicKey key) throws IOException {
-            if (marker == Marker.CA_CERT && key instanceof Certificate<?>) {
+            if (marker == Marker.CA_CERT) {
+                // A CA key only vouches for the certificates it signed; it is not itself a host key.
+                if (!(key instanceof Certificate<?>)) {
+                    return false;
+                }
                 final PublicKey caKey = new Buffer.PlainBuffer(((Certificate<?>) key).getSignatureKey()).readPublicKey();
                 return this.type == KeyType.fromKey(caKey) && getKeyString(caKey).equals(getKeyString(this.key));
             }
             return getKeyString(key).equals(getKeyString(this.key)) && marker != Marker.REVOKED;
+        }
+
+        @Override
+        public boolean isRevoked(String host, PublicKey key) throws IOException {
+            if (marker != Marker.REVOKED || !matcher.match(host)) {
+                return false;
+            }
+            final String revoked = getKeyString(this.key);
+            if (getKeyString(key).equals(revoked)) {
+                return true;
+            }
+            if (key instanceof Certificate<?>) {
+                final Certificate<?> cert = (Certificate<?>) key;
+                final PublicKey caKey = new Buffer.PlainBuffer(cert.getSignatureKey()).readPublicKey();
+                return getKeyString(cert.getKey()).equals(revoked) || getKeyString(caKey).equals(revoked);
+            }
+            return false;
         }
 
         public String getLine() {
