@@ -96,24 +96,19 @@ public class ServerIdentificationLimitsTest {
         }
         banner.append(longLine).append("\r\n");
         banner.append("SSH-2.0-test\r\n");
-        // The server then hangs up: the client gets past the identification and fails on what follows. Depending on
-        // when the reader thread sees the hang-up, connect() reports that as a TransportException or as "Not connected".
+        // The server then hangs up: the client gets past the identification and fails on what follows.
         startServer(out -> out.write(banner.toString().getBytes(StandardCharsets.US_ASCII)));
 
-        final Exception e = connectExpectingFailure(Exception.class);
+        final TransportException e = connectExpectingFailure();
 
         assertFalse(e.getMessage() != null && e.getMessage().contains("identification"), e.getMessage());
     }
 
     private TransportException connectExpectingFailure() {
-        return connectExpectingFailure(TransportException.class);
-    }
-
-    private <T extends Exception> T connectExpectingFailure(final Class<T> expected) {
         return assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
             final SSHClient client = new SSHClient(new DefaultConfig());
             try {
-                return assertThrows(expected,
+                return assertThrows(TransportException.class,
                         () -> client.connect(InetAddress.getLoopbackAddress(), server.getLocalPort()));
             } finally {
                 client.close();

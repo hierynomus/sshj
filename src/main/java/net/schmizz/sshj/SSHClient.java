@@ -820,7 +820,11 @@ public class SSHClient
      */
     protected void doKex()
             throws TransportException {
-        checkConnected();
+        if (!super.isConnected()) {
+            // Never connected: a programming error. If the transport has died since, e.g. because the server hung up
+            // right after its identification, the key exchange reports that as a TransportException.
+            throw new IllegalStateException("Not connected");
+        }
         final long start = System.currentTimeMillis();
         trans.doKex();
         log.debug("Key exchange took {} seconds", (System.currentTimeMillis() - start) / 1000.0);
