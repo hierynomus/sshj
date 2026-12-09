@@ -42,6 +42,12 @@ public class ZlibCompression implements Compression {
 
     private static final int BUF_SIZE = 4096;
 
+    /**
+     * The most a single packet may inflate to: the largest packet sshj accepts on the wire, which is also OpenSSH's
+     * limit. RFC 4253 only requires 32768 bytes of uncompressed payload.
+     */
+    static final int MAX_UNCOMPRESSED_LENGTH = 256 * 1024;
+
     private final byte[] tempBuf = new byte[BUF_SIZE];
 
     private Deflater deflater;
@@ -84,10 +90,17 @@ public class ZlibCompression implements Compression {
     public void uncompress(Buffer from, Buffer to)
             throws TransportException {
         inflater.setInput(from.array(), from.rpos(), from.available());
+        int total = 0;
         while (true) {
             try {
                 int len = inflater.inflate(tempBuf, 0, BUF_SIZE);
                 if(len > 0) {
+                    total += len;
+                    if (total > MAX_UNCOMPRESSED_LENGTH) {
+                        // A small packet can inflate to any size; stop before it exhausts the heap.
+                        throw new TransportException(DisconnectReason.COMPRESSION_ERROR,
+                                "uncompress: packet inflates to more than " + MAX_UNCOMPRESSED_LENGTH + " bytes");
+                    }
                     to.putRawBytes(tempBuf, 0, len);
                 } else {
                     return;
