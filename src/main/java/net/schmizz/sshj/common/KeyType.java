@@ -38,7 +38,6 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.DSAPublicKeySpec;
 import java.security.spec.RSAPublicKeySpec;
 import java.util.*;
-import java.util.regex.Pattern;
 
 /** Type of key e.g. rsa, dsa */
 public enum KeyType {
@@ -499,6 +498,9 @@ public enum KeyType {
 
     public static class CertUtils {
 
+        /** Certificate type of a certificate that identifies a host, see PROTOCOL.certkeys. */
+        public static final long SSH_CERT_TYPE_HOST = 2;
+
         @SuppressWarnings("unchecked")
         static <T extends PublicKey> Certificate<T> readPubKey(Buffer<?> buf, KeyType innerKeyType) throws GeneralSecurityException {
             Certificate.Builder<T> builder = Certificate.getBuilder();
@@ -551,6 +553,12 @@ public enum KeyType {
          */
         public static String verifyHostCertificate(byte[] certRaw, Certificate<?> cert, String hostname)
                 throws Buffer.BufferException, SSHRuntimeException {
+            // User and host certificates share their key format names, so negotiating the algorithm does not
+            // distinguish them: "type" is the only thing that stops a user certificate from vouching for a host.
+            if (cert.getType() != SSH_CERT_TYPE_HOST) {
+                return "Not a host certificate (certificate type " + cert.getType() + ")";
+            }
+
             String signatureType = new Buffer.PlainBuffer(cert.getSignature()).readString();
             final Signature signature = Factory.Named.Util.create(ALL_SIGNATURES, signatureType);
             if (signature == null) {
@@ -616,29 +624,36 @@ public enum KeyType {
         /**
          * This method must work exactly as match_pattern from match.c of OpenSSH. If it works differently, consider it
          * as a bug that must be fixed.
+         * <p>
+         * The pattern can come from a certificate sent by the server, so it is matched without regular expressions
+         * and without recursion: the work is bounded by the product of the lengths, whatever the pattern holds.
          */
         public static boolean matchPattern(String target, String pattern) {
-            StringBuilder regex = new StringBuilder();
-            String endEscape = "";
-            for (int i = 0; i < pattern.length(); ++i) {
-                char p = pattern.charAt(i);
-                if (p == '?' || p == '*') {
-                    regex.append(endEscape);
-                    endEscape = "";
-                    if (p == '?') {
-                        regex.append('.');
-                    } else {
-                        regex.append(".*");
-                    }
+            int t = 0;
+            int p = 0;
+            // Where the last '*' was seen in the pattern, and the first target character it has not yet absorbed.
+            int starP = -1;
+            int starT = 0;
+            while (t < target.length()) {
+                if (p < pattern.length() && pattern.charAt(p) == '*') {
+                    starP = p++;
+                    starT = t;
+                } else if (p < pattern.length()
+                        && (pattern.charAt(p) == '?' || pattern.charAt(p) == target.charAt(t))) {
+                    p++;
+                    t++;
+                } else if (starP >= 0) {
+                    // Let the last '*' absorb one more character and retry what follows it.
+                    p = starP + 1;
+                    t = ++starT;
                 } else {
-                    if (endEscape.isEmpty()) {
-                        regex.append("\\Q");
-                        endEscape = "\\E";
-                    }
-                    regex.append(p);
+                    return false;
                 }
             }
-            return Pattern.compile(regex.toString()).matcher(target).matches();
+            while (p < pattern.length() && pattern.charAt(p) == '*') {
+                p++;
+            }
+            return p == pattern.length();
         }
 
         public static final List<Factory.Named<Signature>> ALL_SIGNATURES = Arrays.asList(
