@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *     http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -96,19 +96,24 @@ public class ServerIdentificationLimitsTest {
         }
         banner.append(longLine).append("\r\n");
         banner.append("SSH-2.0-test\r\n");
-        // The server then hangs up: the client gets past the identification and fails on what follows.
+        // The server then hangs up: the client gets past the identification and fails on what follows. Depending on
+        // when the reader thread sees the hang-up, connect() reports that as a TransportException or as "Not connected".
         startServer(out -> out.write(banner.toString().getBytes(StandardCharsets.US_ASCII)));
 
-        final TransportException e = connectExpectingFailure();
+        final Exception e = connectExpectingFailure(Exception.class);
 
         assertFalse(e.getMessage() != null && e.getMessage().contains("identification"), e.getMessage());
     }
 
     private TransportException connectExpectingFailure() {
+        return connectExpectingFailure(TransportException.class);
+    }
+
+    private <T extends Exception> T connectExpectingFailure(final Class<T> expected) {
         return assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
             final SSHClient client = new SSHClient(new DefaultConfig());
             try {
-                return assertThrows(TransportException.class,
+                return assertThrows(expected,
                         () -> client.connect(InetAddress.getLoopbackAddress(), server.getLocalPort()));
             } finally {
                 client.close();
