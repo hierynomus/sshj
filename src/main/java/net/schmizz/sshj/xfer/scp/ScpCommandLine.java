@@ -45,24 +45,46 @@ public class ScpCommandLine {
         }
     }
 
+    /**
+     * How the remote path is put on the {@code scp} command line. Most SSH servers run that command line through the
+     * remote user's shell, so anything the shell would interpret in the path, it will.
+     */
     public enum EscapeMode {
+        /**
+         * The path as given. The remote shell expands wildcards and variables in it, and runs any commands it
+         * contains, so use this only for paths you wrote or escaped yourself, never for untrusted input.
+         */
         NoEscape,
+        /** Escapes only spaces. Like {@link #NoEscape}, not safe for untrusted input. */
         Space {
             @Override
             String escapedPath(String path) {
                 return path.replace(" ", "\\ ");
             }
         },
+        /** Double quotes, escaping the characters that stay special inside them: {@code \ " $ `}. */
         DoubleQuote {
             @Override
             String escapedPath(String path) {
-                return "\"" + path.replace("\"", "\\\"") + "\"";
+                final StringBuilder sb = new StringBuilder("\"");
+                for (char c : path.toCharArray()) {
+                    if (c == '\\' || c == '"' || c == '$' || c == '`') {
+                        sb.append('\\');
+                    }
+                    sb.append(c);
+                }
+                return sb.append('"').toString();
             }
         },
+        /**
+         * Single quotes, so a POSIX shell takes the path literally. An embedded single quote ends the quoted word,
+         * is added escaped, and a new quoted word starts: {@code it's} becomes {@code 'it'\''s'}. The default for
+         * uploads and downloads.
+         */
         SingleQuote {
             @Override
             String escapedPath(String path) {
-                return "\'" + path.replace("'", "\\'") + "'";
+                return "'" + path.replace("'", "'\\''") + "'";
             }
         };
 
@@ -144,7 +166,8 @@ public class ScpCommandLine {
         if (path == null || path.trim().isEmpty()) {
             cmd.append(".");
         } else {
-            cmd.append(mode.escapedPath(path));
+            // A path starting with '-' would be read as an option by the remote scp.
+            cmd.append(mode.escapedPath(path.startsWith("-") ? "./" + path : path));
         }
         return cmd.toString();
     }
