@@ -53,7 +53,7 @@ public class RemoteFile
 
     public int read(long fileOffset, byte[] to, int offset, int len) throws IOException {
         final Response res = asyncRead(fileOffset, len).retrieve(requester.getTimeoutMs(), TimeUnit.MILLISECONDS);
-        return checkReadResponse(res, to, offset);
+        return checkReadResponse(res, to, offset, len);
     }
 
     protected Promise<Response, SFTPException> asyncRead(long fileOffset, int len) throws IOException {
@@ -61,9 +61,14 @@ public class RemoteFile
     }
 
     protected int checkReadResponse(Response res, byte[] to, int offset) throws Buffer.BufferException, SFTPException {
+        return checkReadResponse(res, to, offset, to.length - offset);
+    }
+
+    private int checkReadResponse(Response res, byte[] to, int offset, int maxLength)
+            throws Buffer.BufferException, SFTPException {
         switch (res.getType()) {
             case DATA:
-                int recvLen = res.readUInt32AsInt();
+                final int recvLen = readDataLength(res, maxLength);
                 System.arraycopy(res.array(), res.rpos(), to, offset, recvLen);
                 return recvLen;
 
@@ -74,6 +79,19 @@ public class RemoteFile
             default:
                 throw new SFTPException("Unexpected packet: " + res.getType());
         }
+    }
+
+    /**
+     * Reads the data length of an {@code SSH_FXP_DATA} reply. The server sets it, so check it against what was asked
+     * for and what the reply holds before it is used to copy.
+     */
+    private static int readDataLength(Response res, int maxLength) throws Buffer.BufferException, SFTPException {
+        final int recvLen = res.readUInt32AsInt();
+        if (recvLen < 0 || recvLen > maxLength || recvLen > res.available()) {
+            throw new SFTPException("Bad data length " + recvLen + " in read reply (asked for at most " + maxLength
+                    + ", reply holds " + res.available() + " bytes)");
+        }
+        return recvLen;
     }
 
     public void write(long fileOffset, byte[] data, int off, int len) throws IOException {
@@ -303,7 +321,7 @@ public class RemoteFile
             final Response res = unconfirmedRead.promise.retrieve(requester.getTimeoutMs(), TimeUnit.MILLISECONDS);
             switch (res.getType()) {
                 case DATA:
-                    int recvLen = res.readUInt32AsInt();
+                    final int recvLen = readDataLength(res, unconfirmedRead.length);
                     if (unconfirmedRead.offset == currentOffset) {
                         currentOffset += recvLen;
                         pending = new ByteArrayInputStream(res.array(), res.rpos(), recvLen);
