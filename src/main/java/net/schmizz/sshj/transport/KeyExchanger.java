@@ -149,7 +149,19 @@ final class KeyExchanger
         if (!kexOngoing.getAndSet(true)) {
             if (isKeyExchangeAllowed()) {
                 log.debug("Initiating key exchange");
-                done.clear();
+                done.lock();
+                try {
+                    if (done.inError()) {
+                        // The transport died before this key exchange could start, e.g. the server hung up right
+                        // after its identification. Report why, instead of clearing the error and waiting for a
+                        // reply that never comes.
+                        kexOngoing.set(false);
+                        done.await();
+                    }
+                    done.clear();
+                } finally {
+                    done.unlock();
+                }
                 sendKexInit();
             } else {
                 kexOngoing.set(false);
