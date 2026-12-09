@@ -41,11 +41,22 @@ public class KnownHostMatchersTest {
             Arguments.of("aaa.*.com"  , "aaa.ccc.com", true),
             Arguments.of("aaa.bbb.*", "aaa.bbb.com", true),
             Arguments.of("aaa.bbb.*", "aaa.ccc.com", false),
+            // A standalone negation line never positively matches any host -- it is only
+            // meaningful when combined with positive sub-patterns. Mirrors OpenSSH's
+            // match_pattern_list (match.c), which returns 0 (no match) when no positive
+            // sub-pattern matched.
             Arguments.of("!*.bbb.com", "aaa.bbb.com", false),
-            Arguments.of("!*.bbb.com", "aaa.ccc.com", true),
-            Arguments.of("aaa.bbb.com,!*.ccc.com", "xxx.yyy.com", true),
+            Arguments.of("!*.bbb.com", "aaa.ccc.com", false),
+            // A comma-separated list with no positive sub-pattern matching the hostname
+            // does not apply, even when the negated sub-pattern also does not match.
+            Arguments.of("aaa.bbb.com,!*.ccc.com", "xxx.yyy.com", false),
             Arguments.of("aaa.bbb.com,!*.ccc.com", "aaa.bbb.com", true),
+            // A negated sub-pattern hit makes the entry not apply, even when a positive
+            // sub-pattern also matches (e.g. *.example.com,!compromised.example.com against
+            // compromised.example.com).
             Arguments.of("aaa.bbb.com,!*.ccc.com", "aaa.ccc.com", false),
+            Arguments.of("*.example.com,!compromised.example.com", "normal.example.com", true),
+            Arguments.of("*.example.com,!compromised.example.com", "compromised.example.com", false),
             Arguments.of("aaa.b??.com", "aaa.bbb.com", true),
             Arguments.of("aaa.b??.com", "aaa.bcd.com", true),
             Arguments.of("aaa.b??.com", "aaa.ccd.com", false),

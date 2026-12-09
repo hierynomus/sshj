@@ -105,10 +105,14 @@ public class KnownHostMatchers {
             }
             return saltyBytes;
         }
-
-
     }
 
+    /**
+     * Matcher for a comma-separated list of host sub-patterns, each of which may be negated with a leading {@code !}.
+     * The semantics follow OpenSSH's {@code match_pattern_list} from {@code match.c}: walk the entire list, and if any
+     * negated sub-pattern matches the hostname, the entry does not apply (returns {@code false}); otherwise the entry
+     * applies if and only if at least one positive sub-pattern matched.
+     */
     private static class AnyHostMatcher implements HostMatcher {
         private final List<HostMatcher> matchers;
 
@@ -121,25 +125,47 @@ public class KnownHostMatchers {
 
         @Override
         public boolean match(String hostname) throws IOException {
+            boolean gotPositive = false;
             for (HostMatcher matcher : matchers) {
-                if (matcher.match(hostname)) {
-                    return true;
+                if (matcher instanceof NegateHostMatcher) {
+                    // A negated sub-pattern matches when the inner pattern matches the hostname.
+                    if (((NegateHostMatcher) matcher).matchesNegatedPattern(hostname)) {
+                        return false;
+                    }
+                } else if (matcher.match(hostname)) {
+                    gotPositive = true;
                 }
             }
-            return false;
+            return gotPositive;
         }
     }
 
+    /**
+     * Matcher for a negated sub-pattern ({@code !pattern}). Following OpenSSH semantics, a standalone negation line
+     * never positively matches any host (negation is only meaningful in combination with positive patterns in an
+     * {@link AnyHostMatcher}); {@link #match(String)} therefore returns {@code false} for all input.
+     * <p>
+     * Use {@link #matchesNegatedPattern(String)} to test whether the underlying negated pattern matches a given
+     * hostname (used by {@link AnyHostMatcher} to detect a negation hit).
+     */
     private static class NegateHostMatcher implements HostMatcher {
-        private final HostMatcher matcher;
+        private final HostMatcher inner;
 
         NegateHostMatcher(String hostEntry) throws SSHException {
-            this.matcher = createMatcher(hostEntry.substring(1));
+            this.inner = createMatcher(hostEntry.substring(1));
         }
 
         @Override
         public boolean match(String hostname) throws IOException {
-            return !matcher.match(hostname);
+            // A known_hosts line consisting only of a negation never positively matches.
+            return false;
+        }
+
+        /**
+         * @return {@code true} if the underlying pattern (without the leading {@code !}) matches the hostname.
+         */
+        boolean matchesNegatedPattern(String hostname) throws IOException {
+            return inner.match(hostname);
         }
     }
 

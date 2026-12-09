@@ -149,7 +149,19 @@ final class KeyExchanger
         if (!kexOngoing.getAndSet(true)) {
             if (isKeyExchangeAllowed()) {
                 log.debug("Initiating key exchange");
-                done.clear();
+                done.lock();
+                try {
+                    if (done.inError()) {
+                        // The transport died before this key exchange could start, e.g. the server hung up right
+                        // after its identification. Report why, instead of clearing the error and waiting for a
+                        // reply that never comes.
+                        kexOngoing.set(false);
+                        done.await();
+                    }
+                    done.clear();
+                } finally {
+                    done.unlock();
+                }
                 sendKexInit();
             } else {
                 kexOngoing.set(false);
@@ -227,6 +239,16 @@ final class KeyExchanger
      */
     private synchronized void verifyHost(PublicKey key)
             throws TransportException {
+        // A key revoked by any verifier, e.g. @revoked in one known_hosts file, must not be accepted by another.
+        for (HostKeyVerifier hkv : hostVerifiers) {
+            if (hkv.isRevoked(transport.getRemoteHost(), transport.getRemotePort(), key)) {
+                log.error("Disconnecting because {} has revoked '{}' host key with fingerprint {} for {}:{}",
+                        hkv, KeyType.fromKey(key), SecurityUtils.getFingerprint(key),
+                        transport.getRemoteHost(), transport.getRemotePort());
+                throw new TransportException(DisconnectReason.HOST_KEY_NOT_VERIFIABLE,
+                        "Host key for `" + transport.getRemoteHost() + "` is revoked");
+            }
+        }
         for (HostKeyVerifier hkv : hostVerifiers) {
             log.debug("Trying to verify host key with {}", hkv);
             if (hkv.verify(transport.getRemoteHost(), transport.getRemotePort(), key))

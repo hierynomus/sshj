@@ -193,16 +193,42 @@ public final class TransportImpl
         log.info("Disconnected - {}", reason);
     }
 
+    /**
+     * The longest line, including its line ending, accepted from the server before its identification string. The
+     * identification string itself may only be 255 bytes; the lines before it are not limited by RFC 4253.
+     */
+    static final int MAX_PRE_IDENTIFICATION_LINE_LENGTH = 8192;
+
+    /** The most lines the server may send before its identification string. */
+    static final int MAX_PRE_IDENTIFICATION_LINES = 1024;
+
     private void receiveServerIdent() throws IOException {
         final Buffer.PlainBuffer buf = new Buffer.PlainBuffer();
+        int lines = 0;
+        // Read a whole line before parsing, so that every byte is parsed once, and bound both the length of a line
+        // and the number of lines: all of it arrives before the server has proven anything.
         while ((serverID = readIdentification(buf)).isEmpty()) {
-            int b = connInfo.in.read();
-            if (b == -1) {
-                log.error("Received end of connection, but no identification received. ");
-                throw new TransportException("Server closed connection during identification exchange");
-
+            if (++lines > MAX_PRE_IDENTIFICATION_LINES) {
+                throw new TransportException(DisconnectReason.PROTOCOL_ERROR,
+                        "No identification received from the server within " + MAX_PRE_IDENTIFICATION_LINES + " lines");
             }
-            buf.putByte((byte) b);
+            // The parser has consumed the lines it skipped; drop them so the buffer only ever holds one line.
+            buf.compact();
+            int lineLength = 0;
+            int b;
+            do {
+                b = connInfo.in.read();
+                if (b == -1) {
+                    log.error("Received end of connection, but no identification received. ");
+                    throw new TransportException("Server closed connection during identification exchange");
+                }
+                if (++lineLength > MAX_PRE_IDENTIFICATION_LINE_LENGTH) {
+                    throw new TransportException(DisconnectReason.PROTOCOL_ERROR,
+                            "Line from the server before its identification is longer than "
+                                    + MAX_PRE_IDENTIFICATION_LINE_LENGTH + " bytes");
+                }
+                buf.putByte((byte) b);
+            } while (b != '\n');
         }
     }
 

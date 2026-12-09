@@ -114,4 +114,15 @@ public class SCPFileTransferTest {
         assertTrue(Files.exists(targetFile));
         assertThat(FileUtil.readFromFile(targetFile.toFile()), CoreMatchers.containsString("Some content"));
     }
+
+    @Test
+    public void shouldSCPDownloadFileWithShellCharactersInItsName() throws IOException {
+        SCPFileTransfer scpFileTransfer = sshClient.newSCPFileTransfer();
+        // No single quote: MINA parses the command itself, strips the outer quotes but not the '\'' sequence a shell
+        // needs. ScpCommandLineEscapingTest checks that against a real shell.
+        Path file = tempFolder.toPath().resolve("a $HOME; `x` *.txt");
+        FileUtil.writeToFile(file.toFile(), "Some content");
+        scpFileTransfer.download(file.toAbsolutePath().toString(), targetFile.toAbsolutePath().toString());
+        assertThat(FileUtil.readFromFile(targetFile.toFile()), CoreMatchers.containsString("Some content"));
+    }
 }

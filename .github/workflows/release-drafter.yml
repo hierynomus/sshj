@@ -4,21 +4,32 @@ on:
   push:
     branches:
       - master
-  # Trigger on PRs so the autolabeler can label them. pull_request_target is
-  # required to also label PRs coming from forks.
-  pull_request_target:
-    types: [opened, reopened, synchronize]
+  # Labels pull requests with the autolabeler rules in .github/release-drafter.yml. This uses pull_request, not
+  # pull_request_target, which GitHub blocks on public repositories by default since December 2026. Its token is
+  # read-only for pull requests from forks, so those are skipped below and need labelling by hand.
+  # TODO: label pull requests from forks too, from a workflow_run step, once the autolabeler can be pointed at a
+  # pull request number: https://github.com/release-drafter/release-drafter/issues/1572
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
 
 permissions:
   contents: read
 
 jobs:
   update_release_draft:
+    if: github.event_name == 'push'
     permissions:
       contents: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: release-drafter/release-drafter@v7
+
+  auto_label:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
       pull-requests: write
     runs-on: ubuntu-latest
     steps:
-      - uses: release-drafter/release-drafter@v6
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: release-drafter/release-drafter/autolabeler@v7

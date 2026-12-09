@@ -20,6 +20,7 @@ import com.hierynomus.sshj.userauth.keyprovider.OpenSSHKeyFileUtil;
 import net.schmizz.sshj.Config;
 import net.schmizz.sshj.common.Buffer;
 import net.schmizz.sshj.common.DisconnectReason;
+import net.schmizz.sshj.common.KeyType;
 import net.schmizz.sshj.transport.Transport;
 import net.schmizz.sshj.transport.TransportException;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +57,9 @@ public class KexHostKeyCertificateVerifierTest {
 
     private static final String NOT_YET_VALID_CERT = "id_ed25519_384_rfc4716_signed_by_rsa_host_valid_after_future-cert.pub";
 
+    /** Signed by the same CA, for the same key and host as {@link #VALID_CERT}, but as a user certificate. */
+    private static final String USER_CERT = "id_rsa_2048_pem_signed_by_rsa-cert.pub";
+
     private Transport transport;
     private Config config;
 
@@ -91,6 +95,19 @@ public class KexHostKeyCertificateVerifierTest {
         final Certificate<?> expired = loadCertificate(EXPIRED_CERT);
 
         assertDoesNotThrow(() -> KexHostKeyCertificateVerifier.verify(transport, expired, rawKey(expired)));
+    }
+
+    @Test
+    public void rejectsUserCertificate() throws Exception {
+        // The user certificate names the principal "sshj"; make that the host so only the type is wrong.
+        when(transport.getRemoteHost()).thenReturn("sshj");
+        final Certificate<?> userCert = loadCertificate(USER_CERT);
+
+        final TransportException e = assertThrows(TransportException.class,
+                () -> KexHostKeyCertificateVerifier.verify(transport, userCert, rawKey(userCert)));
+
+        assertEquals(DisconnectReason.KEY_EXCHANGE_FAILED, e.getDisconnectReason());
+        assertTrue(e.getMessage().contains("Not a host certificate"), e.getMessage());
     }
 
     @Test
@@ -143,6 +160,7 @@ public class KexHostKeyCertificateVerifierTest {
     public void wrapsUnparseableCertificateFields() {
         @SuppressWarnings("unchecked")
         final Certificate<PublicKey> broken = mock(Certificate.class);
+        when(broken.getType()).thenReturn(KeyType.CertUtils.SSH_CERT_TYPE_HOST);
         // Too short to hold even the length prefix of a string.
         when(broken.getSignature()).thenReturn(new byte[] {1});
         when(broken.getSignatureKey()).thenReturn(new byte[] {1});
