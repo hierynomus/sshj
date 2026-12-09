@@ -165,7 +165,16 @@ public class FileSystemFile
     }
 
     private void validateIsChildPath(String name) {
-        String[] split = name.split("/");
+        validateIsChildPath(file, name, File.separatorChar);
+    }
+
+    /**
+     * Rejects a name that would resolve outside {@code parent}. The name usually comes from the remote side, which
+     * separates with '/', but {@link File} also splits on the local separator: on Windows a name like
+     * {@code ..\..\evil} would otherwise pass this check and still climb out of {@code parent}.
+     */
+    static void validateIsChildPath(File parent, String name, char localSeparator) {
+        String[] split = name.replace(localSeparator, '/').split("/");
         Stack<String> s = new Stack<String>();
         for (String component : split) {
             if (component == null || component.isEmpty() || ".".equals(component)) {
@@ -174,7 +183,7 @@ public class FileSystemFile
                 s.pop();
                 continue;
             } else if ("..".equals(component)) {
-                throw new IllegalArgumentException("Cannot traverse higher than " + file + " to get child " + name);
+                throw new IllegalArgumentException("Cannot traverse higher than " + parent + " to get child " + name);
             }
             s.push(component);
         }
