@@ -21,6 +21,7 @@ import com.hierynomus.sshj.test.MLKEM;
 import com.hierynomus.sshj.test.SNTRUP;
 import com.hierynomus.sshj.test.SshServerExtension;
 import net.schmizz.sshj.common.Factory;
+import net.schmizz.sshj.common.MLDSA44Ed25519;
 import org.apache.sshd.common.kex.BuiltinDHFactories;
 import org.apache.sshd.server.kex.DHGServer;
 import org.junit.jupiter.api.Test;
@@ -81,7 +82,8 @@ public class SecurityProfileTest {
                         "diffie-hellman-group16-sha512@ssh.com", "diffie-hellman-group18-sha512@ssh.com",
                         "ext-info-c"),
                 names(config.getKeyExchangeFactories()));
-        assertEquals(withOptionalMlDsa(), names(config.getKeyAlgorithms()).subList(0, withOptionalMlDsa().size()));
+        assertEquals(withOptionalPostQuantumKeys(),
+                names(config.getKeyAlgorithms()).subList(0, withOptionalPostQuantumKeys().size()));
         assertTrue(names(config.getKeyAlgorithms()).containsAll(Arrays.asList("ssh-rsa", "ssh-dss")));
         assertTrue(names(config.getCipherFactories()).contains("aes128-cbc"));
         assertTrue(names(config.getMACFactories()).containsAll(Arrays.asList("hmac-sha1", "hmac-md5")));
@@ -97,7 +99,7 @@ public class SecurityProfileTest {
                         "diffie-hellman-group14-sha256", "ext-info-c"),
                 names(config.getKeyExchangeFactories()));
         // No SHA-1 RSA signatures (ssh-rsa) and no DSA.
-        assertEquals(withOptionalMlDsa(MODERN_KEY_ALGORITHMS), names(config.getKeyAlgorithms()));
+        assertEquals(withOptionalPostQuantumKeys(MODERN_KEY_ALGORITHMS), names(config.getKeyAlgorithms()));
         assertEquals(availableCiphers("chacha20-poly1305@openssh.com", "aes128-gcm@openssh.com",
                 "aes256-gcm@openssh.com", "aes128-ctr", "aes192-ctr", "aes256-ctr"),
                 names(config.getCipherFactories()));
@@ -112,7 +114,7 @@ public class SecurityProfileTest {
         assertEquals(withOptionalPostQuantum("curve25519-sha256", "curve25519-sha256@libssh.org",
                         "diffie-hellman-group18-sha512", "diffie-hellman-group16-sha512", "ext-info-c"),
                 names(config.getKeyExchangeFactories()));
-        assertEquals(withOptionalMlDsa(MODERN_KEY_ALGORITHMS), names(config.getKeyAlgorithms()));
+        assertEquals(withOptionalPostQuantumKeys(MODERN_KEY_ALGORITHMS), names(config.getKeyAlgorithms()));
         assertEquals(availableCiphers("chacha20-poly1305@openssh.com", "aes256-gcm@openssh.com",
                 "aes128-gcm@openssh.com"), names(config.getCipherFactories()));
         assertEquals(Arrays.asList("hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com"),
@@ -126,7 +128,7 @@ public class SecurityProfileTest {
         final DefaultConfig config = new DefaultConfig(SecurityProfile.POST_QUANTUM);
 
         assertEquals(withOptionalPostQuantum("ext-info-c"), names(config.getKeyExchangeFactories()));
-        assertEquals(ML_DSA_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
+        assertEquals(withOptionalPostQuantumKeys(), names(config.getKeyAlgorithms()));
         final DefaultConfig hardened = new DefaultConfig(SecurityProfile.HARDENED);
         assertEquals(names(hardened.getCipherFactories()), names(config.getCipherFactories()));
         assertEquals(names(hardened.getMACFactories()), names(config.getMACFactories()));
@@ -294,15 +296,22 @@ public class SecurityProfileTest {
         return SignatureMLDSA.ParameterSet.MLDSA65.isSupported();
     }
 
-    /** The ML-DSA key algorithms when the runtime supports them, then {@code rest}. */
-    static List<String> withOptionalMlDsa(List<String> rest) {
-        final List<String> expected = withOptionalMlDsa();
+    static final String COMPOSITE_KEY_ALGORITHM = "ssh-mldsa44-ed25519";
+
+    /** The post-quantum key algorithms the runtime supports, then {@code rest}. */
+    static List<String> withOptionalPostQuantumKeys(List<String> rest) {
+        final List<String> expected = withOptionalPostQuantumKeys();
         expected.addAll(rest);
         return expected;
     }
 
-    static List<String> withOptionalMlDsa() {
-        return mlDsaSupported() ? new ArrayList<>(ML_DSA_KEY_ALGORITHMS) : new ArrayList<>();
+    /** The ML-DSA key algorithms when the runtime supports them, then the composite one when it supports that. */
+    static List<String> withOptionalPostQuantumKeys() {
+        final List<String> expected = mlDsaSupported() ? new ArrayList<>(ML_DSA_KEY_ALGORITHMS) : new ArrayList<>();
+        if (MLDSA44Ed25519.isSupported()) {
+            expected.add(COMPOSITE_KEY_ALGORITHM);
+        }
+        return expected;
     }
 
     static final String POST_QUANTUM_KEX_REASON = "Requires ML-KEM or sntrup761 (Bouncy Castle, or ML-KEM in the JDK)";
