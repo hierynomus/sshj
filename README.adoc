@@ -126,7 +126,7 @@ SSHJ also supports the following extended (non official) key exchange algorithms
 signatures::
   `ssh-rsa`, `ssh-dss`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-ed25519`, `ssh-rsa2-256`, `ssh-rsa2-512`,
   `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ssh-ed25519@openssh.com` (FIDO/U2F security keys),
-  `ssh-mldsa-44`, `ssh-mldsa-65`, `ssh-mldsa-87`
+  `ssh-mldsa-44`, `ssh-mldsa-65`, `ssh-mldsa-87`, `ssh-mldsa44-ed25519`
 +
 `ssh-mldsa-*` are the pure ML-DSA (NIST FIPS 204) post-quantum signatures from
 https://datatracker.ietf.org/doc/draft-sfluhrer-ssh-mldsa[draft-sfluhrer-ssh-mldsa]. They need a JCA provider for ML-DSA
@@ -134,6 +134,12 @@ https://datatracker.ietf.org/doc/draft-sfluhrer-ssh-mldsa[draft-sfluhrer-ssh-mld
 other key algorithms, otherwise they are silently omitted (except with the `POST_QUANTUM` profile, which then refuses to be
 created). As with other key types, a host already in `known_hosts` keeps its known key type. sshj reads and writes ML-DSA public keys; it cannot yet load ML-DSA private key files, as the
 draft defines no private key format.
++
+`ssh-mldsa44-ed25519` is the post-quantum composite signature from
+https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs-01#section-4.1.1[draft-ietf-sshm-composite-sigs],
+combining ML-DSA-44 (NIST FIPS 204) with Ed25519, as implemented by OpenSSH 10.6+. It needs a Bouncy Castle provider that
+supports composite ML-DSA (tested with 1.85 and 1.87). Use `loadKeys()` to load a plain or encrypted OpenSSH user key generated
+with `ssh-keygen -t mldsa44-ed25519`.
 
 mac::
   `hmac-md5`, `hmac-md5-96`, `hmac-sha1`, `hmac-sha1-96`, `hmac-sha2-256`, `hmac-sha2-512`, `hmac-ripemd160`, `hmac-ripemd160@openssh.com`
