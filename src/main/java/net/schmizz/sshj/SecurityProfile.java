@@ -293,11 +293,14 @@ public enum SecurityProfile {
      * out ciphers the runtime cannot provide. Everything else in the config is left as it is.
      *
      * @throws IllegalStateException for {@link #POST_QUANTUM} when the runtime supports neither ML-KEM nor sntrup761,
-     *                               or supports no post-quantum key algorithm
+     *                               or supports no post-quantum key algorithm; {@code config} is then left as it was
      */
     public void init(ConfigImpl config) {
-        config.setKeyExchangeFactories(getKeyExchangeFactories());
-        config.setKeyAlgorithms(getKeyAlgorithms());
+        // Both are asked for before anything is set, because POST_QUANTUM can refuse either of them.
+        final List<Factory.Named<KeyExchange>> keyExchanges = getKeyExchangeFactories();
+        final List<Factory.Named<KeyAlgorithm>> keyAlgorithms = getKeyAlgorithms();
+        config.setKeyExchangeFactories(keyExchanges);
+        config.setKeyAlgorithms(keyAlgorithms);
         config.setCipherFactories(availableCiphers(getCipherFactories(), config.getLoggerFactory().getLogger(getClass())));
         config.setMACFactories(getMACFactories());
     }
