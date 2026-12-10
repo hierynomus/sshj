@@ -54,7 +54,7 @@ public class Macs {
         return new Factory("hmac-sha1-etm@openssh.com", "HmacSHA1", 20, 20, true);
     }
     public static Factory HMACSHA196Etm() {
-        return new Factory("hmac-sha1-96@openssh.com", "HmacSHA1", 12, 20, true);
+        return new Factory("hmac-sha1-96-etm@openssh.com", "HmacSHA1", 12, 20, true);
     }
     public static Factory HMACSHA2256() {
         return new Factory("hmac-sha2-256", "HmacSHA256", 32, 32, false);
