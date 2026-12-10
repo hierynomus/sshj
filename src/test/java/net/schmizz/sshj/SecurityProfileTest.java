@@ -18,6 +18,7 @@ package net.schmizz.sshj;
 import com.hierynomus.sshj.signature.SignatureMLDSA;
 import com.hierynomus.sshj.test.BouncyCastle;
 import com.hierynomus.sshj.test.MLKEM;
+import com.hierynomus.sshj.test.SNTRUP;
 import com.hierynomus.sshj.test.SshServerExtension;
 import net.schmizz.sshj.common.Factory;
 import org.apache.sshd.common.kex.BuiltinDHFactories;
@@ -28,17 +29,20 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -51,6 +55,8 @@ public class SecurityProfileTest {
     public SshServerExtension fixture = new SshServerExtension();
 
     private static final String MLKEM_KEX = "mlkem768x25519-sha256";
+    private static final String SNTRUP_KEX = "sntrup761x25519-sha512";
+    private static final String SNTRUP_OPENSSH_KEX = "sntrup761x25519-sha512@openssh.com";
 
     @Test
     public void noArgumentConstructorUsesDefaultProfile() {
@@ -63,7 +69,7 @@ public class SecurityProfileTest {
     public void legacyKeepsEverything() {
         final DefaultConfig config = new DefaultConfig(SecurityProfile.LEGACY);
 
-        assertEquals(withOptionalMlKem("curve25519-sha256", "curve25519-sha256@libssh.org",
+        assertEquals(withOptionalPostQuantum("curve25519-sha256", "curve25519-sha256@libssh.org",
                         "diffie-hellman-group-exchange-sha256", "ecdh-sha2-nistp521", "ecdh-sha2-nistp384",
                         "ecdh-sha2-nistp256", "diffie-hellman-group-exchange-sha1", "diffie-hellman-group1-sha1",
                         "diffie-hellman-group14-sha1", "diffie-hellman-group14-sha256",
@@ -85,7 +91,7 @@ public class SecurityProfileTest {
     public void defaultOffersModernAlgorithms() {
         final DefaultConfig config = new DefaultConfig(SecurityProfile.DEFAULT);
 
-        assertEquals(withOptionalMlKem("curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256",
+        assertEquals(withOptionalPostQuantum("curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256",
                         "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256",
                         "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512",
                         "diffie-hellman-group14-sha256", "ext-info-c"),
@@ -103,7 +109,7 @@ public class SecurityProfileTest {
     public void hardenedOffersOnlyStrongAlgorithms() {
         final DefaultConfig config = new DefaultConfig(SecurityProfile.HARDENED);
 
-        assertEquals(withOptionalMlKem("curve25519-sha256", "curve25519-sha256@libssh.org",
+        assertEquals(withOptionalPostQuantum("curve25519-sha256", "curve25519-sha256@libssh.org",
                         "diffie-hellman-group18-sha512", "diffie-hellman-group16-sha512", "ext-info-c"),
                 names(config.getKeyExchangeFactories()));
         assertEquals(withOptionalMlDsa(MODERN_KEY_ALGORITHMS), names(config.getKeyAlgorithms()));
@@ -114,12 +120,12 @@ public class SecurityProfileTest {
     }
 
     @Test
-    @EnabledIf(MLKEM.SUPPORTED)
     public void postQuantumOffersOnlyPostQuantumAlgorithms() {
+        assumeTrue(postQuantumKexSupported(), POST_QUANTUM_KEX_REASON);
         assumeTrue(mlDsaSupported(), ML_DSA_REASON);
         final DefaultConfig config = new DefaultConfig(SecurityProfile.POST_QUANTUM);
 
-        assertEquals(Arrays.asList(MLKEM_KEX, "ext-info-c"), names(config.getKeyExchangeFactories()));
+        assertEquals(withOptionalPostQuantum("ext-info-c"), names(config.getKeyExchangeFactories()));
         assertEquals(ML_DSA_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
         final DefaultConfig hardened = new DefaultConfig(SecurityProfile.HARDENED);
         assertEquals(names(hardened.getCipherFactories()), names(config.getCipherFactories()));
@@ -127,11 +133,12 @@ public class SecurityProfileTest {
     }
 
     @Test
-    @DisabledIf(MLKEM.SUPPORTED)
     public void postQuantumRefusesToFallBack() {
+        assumeFalse(postQuantumKexSupported(), "Needs a runtime with neither ML-KEM nor sntrup761");
         final IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> new DefaultConfig(SecurityProfile.POST_QUANTUM));
         assertTrue(e.getMessage().contains(MLKEM_KEX), e.getMessage());
+        assertTrue(e.getMessage().contains(SNTRUP_KEX), e.getMessage());
     }
 
     @Test
@@ -173,22 +180,49 @@ public class SecurityProfileTest {
     @DisabledIf(value = BouncyCastle.ABSENT, disabledReason = BouncyCastle.REASON)
     public void postQuantumConnectsToServerOfferingMlKem() throws Exception {
         assumeTrue(mlDsaSupported(), ML_DSA_REASON);
-        offerMlKem();
+        offerOnly(DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519));
 
         final SSHClient client = fixture.setupClient(postQuantumWithClassicalHostKeys());
+        final AtomicReference<String> negotiatedKex = new AtomicReference<>();
+        client.addAlgorithmsVerifier(algorithms -> {
+            negotiatedKex.set(algorithms.getKeyExchangeAlgorithm());
+            return true;
+        });
         fixture.connectClient(client);
         client.authPassword("test", "test");
 
         assertTrue(client.isAuthenticated());
+        assertEquals(MLKEM_KEX, negotiatedKex.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SNTRUP_KEX, SNTRUP_OPENSSH_KEX})
+    @DisabledIf(value = SNTRUP.UNSUPPORTED, disabledReason = SNTRUP.REASON)
+    public void postQuantumConnectsToServerOfferingOnlySntrup(String name) throws Exception {
+        assumeTrue(mlDsaSupported(), ML_DSA_REASON);
+        offerOnly(DHGServer.newFactory(SNTRUP_KEX.equals(name)
+                ? BuiltinDHFactories.sntrup761x25519 : BuiltinDHFactories.sntrup761x25519_openssh));
+
+        final SSHClient client = fixture.setupClient(postQuantumWithClassicalHostKeys());
+        final AtomicReference<String> negotiatedKex = new AtomicReference<>();
+        client.addAlgorithmsVerifier(algorithms -> {
+            negotiatedKex.set(algorithms.getKeyExchangeAlgorithm());
+            return true;
+        });
+        fixture.connectClient(client);
+        client.authPassword("test", "test");
+
+        assertTrue(client.isAuthenticated());
+        assertEquals(name, negotiatedKex.get());
     }
 
     @Test
-    public void postQuantumDoesNotConnectToServerWithoutMlKem() throws Exception {
-        assumeTrue(MLKEM.isSupported(), MLKEM.REASON);
+    public void postQuantumDoesNotConnectToServerWithoutPostQuantumKex() throws Exception {
+        assumeTrue(postQuantumKexSupported(), POST_QUANTUM_KEX_REASON);
         assumeTrue(mlDsaSupported(), ML_DSA_REASON);
         final List<org.apache.sshd.common.kex.KeyExchangeFactory> kex =
                 new ArrayList<>(fixture.getServer().getKeyExchangeFactories());
-        kex.removeIf(f -> f.getName().startsWith("mlkem"));
+        kex.removeIf(f -> f.getName().startsWith("mlkem") || f.getName().startsWith("sntrup"));
         fixture.getServer().setKeyExchangeFactories(kex);
 
         final SSHClient client = fixture.setupClient(postQuantumWithClassicalHostKeys());
@@ -203,7 +237,7 @@ public class SecurityProfileTest {
     public void postQuantumDoesNotConnectToServerWithoutMlDsaHostKey() throws Exception {
         assumeTrue(mlDsaSupported(), ML_DSA_REASON);
         // The key exchange would succeed, but the test server has only classical host keys.
-        offerMlKem();
+        offerOnly(DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519));
 
         final SSHClient client = fixture.setupClient(new DefaultConfig(SecurityProfile.POST_QUANTUM));
 
@@ -211,11 +245,15 @@ public class SecurityProfileTest {
         assertFalse(client.isAuthenticated());
     }
 
-    /** The test server implements ML-KEM with Bouncy Castle; offer it ahead of its other key exchanges. */
-    private void offerMlKem() {
+    /**
+     * Has the test server offer {@code factory} as its only post-quantum key exchange, ahead of its classical ones.
+     * It implements ML-KEM and sntrup761 with Bouncy Castle.
+     */
+    private void offerOnly(org.apache.sshd.common.kex.KeyExchangeFactory factory) {
         final List<org.apache.sshd.common.kex.KeyExchangeFactory> kex =
                 new ArrayList<>(fixture.getServer().getKeyExchangeFactories());
-        kex.add(0, DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519));
+        kex.removeIf(f -> f.getName().startsWith("mlkem") || f.getName().startsWith("sntrup"));
+        kex.add(0, factory);
         fixture.getServer().setKeyExchangeFactories(kex);
     }
 
@@ -267,10 +305,21 @@ public class SecurityProfileTest {
         return mlDsaSupported() ? new ArrayList<>(ML_DSA_KEY_ALGORITHMS) : new ArrayList<>();
     }
 
-    static List<String> withOptionalMlKem(String... rest) {
+    static final String POST_QUANTUM_KEX_REASON = "Requires ML-KEM or sntrup761 (Bouncy Castle, or ML-KEM in the JDK)";
+
+    static boolean postQuantumKexSupported() {
+        return MLKEM.isSupported() || SNTRUP.isSupported();
+    }
+
+    /** The hybrid post-quantum key exchanges the runtime supports, then {@code rest}. */
+    static List<String> withOptionalPostQuantum(String... rest) {
         final List<String> expected = new ArrayList<>();
         if (MLKEM.isSupported()) {
             expected.add(MLKEM_KEX);
+        }
+        if (SNTRUP.isSupported()) {
+            expected.add(SNTRUP_KEX);
+            expected.add(SNTRUP_OPENSSH_KEX);
         }
         expected.addAll(Arrays.asList(rest));
         return expected;
