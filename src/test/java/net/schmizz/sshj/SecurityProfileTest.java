@@ -15,6 +15,7 @@
  */
 package net.schmizz.sshj;
 
+import com.hierynomus.sshj.signature.SignatureMLDSA;
 import com.hierynomus.sshj.test.BouncyCastle;
 import com.hierynomus.sshj.test.MLKEM;
 import com.hierynomus.sshj.test.SshServerExtension;
@@ -74,6 +75,7 @@ public class SecurityProfileTest {
                         "diffie-hellman-group16-sha512@ssh.com", "diffie-hellman-group18-sha512@ssh.com",
                         "ext-info-c"),
                 names(config.getKeyExchangeFactories()));
+        assertEquals(withOptionalMlDsa(), names(config.getKeyAlgorithms()).subList(0, withOptionalMlDsa().size()));
         assertTrue(names(config.getKeyAlgorithms()).containsAll(Arrays.asList("ssh-rsa", "ssh-dss")));
         assertTrue(names(config.getCipherFactories()).contains("aes128-cbc"));
         assertTrue(names(config.getMACFactories()).containsAll(Arrays.asList("hmac-sha1", "hmac-md5")));
@@ -89,7 +91,7 @@ public class SecurityProfileTest {
                         "diffie-hellman-group14-sha256", "ext-info-c"),
                 names(config.getKeyExchangeFactories()));
         // No SHA-1 RSA signatures (ssh-rsa) and no DSA.
-        assertEquals(MODERN_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
+        assertEquals(withOptionalMlDsa(MODERN_KEY_ALGORITHMS), names(config.getKeyAlgorithms()));
         assertEquals(availableCiphers("chacha20-poly1305@openssh.com", "aes128-gcm@openssh.com",
                 "aes256-gcm@openssh.com", "aes128-ctr", "aes192-ctr", "aes256-ctr"),
                 names(config.getCipherFactories()));
@@ -104,7 +106,7 @@ public class SecurityProfileTest {
         assertEquals(withOptionalMlKem("curve25519-sha256", "curve25519-sha256@libssh.org",
                         "diffie-hellman-group18-sha512", "diffie-hellman-group16-sha512", "ext-info-c"),
                 names(config.getKeyExchangeFactories()));
-        assertEquals(MODERN_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
+        assertEquals(withOptionalMlDsa(MODERN_KEY_ALGORITHMS), names(config.getKeyAlgorithms()));
         assertEquals(availableCiphers("chacha20-poly1305@openssh.com", "aes256-gcm@openssh.com",
                 "aes128-gcm@openssh.com"), names(config.getCipherFactories()));
         assertEquals(Arrays.asList("hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com"),
@@ -113,12 +115,13 @@ public class SecurityProfileTest {
 
     @Test
     @EnabledIf(MLKEM.SUPPORTED)
-    public void postQuantumOffersOnlyHybridKeyExchange() {
+    public void postQuantumOffersOnlyPostQuantumAlgorithms() {
+        assumeTrue(mlDsaSupported(), ML_DSA_REASON);
         final DefaultConfig config = new DefaultConfig(SecurityProfile.POST_QUANTUM);
 
         assertEquals(Arrays.asList(MLKEM_KEX, "ext-info-c"), names(config.getKeyExchangeFactories()));
+        assertEquals(ML_DSA_KEY_ALGORITHMS, names(config.getKeyAlgorithms()));
         final DefaultConfig hardened = new DefaultConfig(SecurityProfile.HARDENED);
-        assertEquals(names(hardened.getKeyAlgorithms()), names(config.getKeyAlgorithms()));
         assertEquals(names(hardened.getCipherFactories()), names(config.getCipherFactories()));
         assertEquals(names(hardened.getMACFactories()), names(config.getMACFactories()));
     }
@@ -129,6 +132,14 @@ public class SecurityProfileTest {
         final IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> new DefaultConfig(SecurityProfile.POST_QUANTUM));
         assertTrue(e.getMessage().contains(MLKEM_KEX), e.getMessage());
+    }
+
+    @Test
+    public void postQuantumRefusesClassicalKeysWithoutMlDsa() {
+        assumeTrue(!mlDsaSupported(), "Needs a runtime without ML-DSA");
+        final IllegalStateException e = assertThrows(IllegalStateException.class,
+                SecurityProfile.POST_QUANTUM::getKeyAlgorithms);
+        assertTrue(e.getMessage().contains("ssh-mldsa"), e.getMessage());
     }
 
     @ParameterizedTest
@@ -161,13 +172,10 @@ public class SecurityProfileTest {
     @EnabledIf(MLKEM.SUPPORTED)
     @DisabledIf(value = BouncyCastle.ABSENT, disabledReason = BouncyCastle.REASON)
     public void postQuantumConnectsToServerOfferingMlKem() throws Exception {
-        // The test server implements ML-KEM with Bouncy Castle; offer it alongside its other key exchanges.
-        final List<org.apache.sshd.common.kex.KeyExchangeFactory> kex =
-                new ArrayList<>(fixture.getServer().getKeyExchangeFactories());
-        kex.add(0, DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519));
-        fixture.getServer().setKeyExchangeFactories(kex);
+        assumeTrue(mlDsaSupported(), ML_DSA_REASON);
+        offerMlKem();
 
-        final SSHClient client = fixture.setupClient(new DefaultConfig(SecurityProfile.POST_QUANTUM));
+        final SSHClient client = fixture.setupClient(postQuantumWithClassicalHostKeys());
         fixture.connectClient(client);
         client.authPassword("test", "test");
 
@@ -177,15 +185,45 @@ public class SecurityProfileTest {
     @Test
     public void postQuantumDoesNotConnectToServerWithoutMlKem() throws Exception {
         assumeTrue(MLKEM.isSupported(), MLKEM.REASON);
+        assumeTrue(mlDsaSupported(), ML_DSA_REASON);
         final List<org.apache.sshd.common.kex.KeyExchangeFactory> kex =
                 new ArrayList<>(fixture.getServer().getKeyExchangeFactories());
         kex.removeIf(f -> f.getName().startsWith("mlkem"));
         fixture.getServer().setKeyExchangeFactories(kex);
 
+        final SSHClient client = fixture.setupClient(postQuantumWithClassicalHostKeys());
+
+        assertThrows(Exception.class, () -> fixture.connectClient(client));
+        assertFalse(client.isAuthenticated());
+    }
+
+    @Test
+    @EnabledIf(MLKEM.SUPPORTED)
+    @DisabledIf(value = BouncyCastle.ABSENT, disabledReason = BouncyCastle.REASON)
+    public void postQuantumDoesNotConnectToServerWithoutMlDsaHostKey() throws Exception {
+        assumeTrue(mlDsaSupported(), ML_DSA_REASON);
+        // The key exchange would succeed, but the test server has only classical host keys.
+        offerMlKem();
+
         final SSHClient client = fixture.setupClient(new DefaultConfig(SecurityProfile.POST_QUANTUM));
 
         assertThrows(Exception.class, () -> fixture.connectClient(client));
         assertFalse(client.isAuthenticated());
+    }
+
+    /** The test server implements ML-KEM with Bouncy Castle; offer it ahead of its other key exchanges. */
+    private void offerMlKem() {
+        final List<org.apache.sshd.common.kex.KeyExchangeFactory> kex =
+                new ArrayList<>(fixture.getServer().getKeyExchangeFactories());
+        kex.add(0, DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519));
+        fixture.getServer().setKeyExchangeFactories(kex);
+    }
+
+    /** POST_QUANTUM with the host keys of HARDENED, as the test server (Apache MINA SSHD) has no ML-DSA host keys. */
+    private static DefaultConfig postQuantumWithClassicalHostKeys() {
+        final DefaultConfig config = new DefaultConfig(SecurityProfile.POST_QUANTUM);
+        config.setKeyAlgorithms(SecurityProfile.HARDENED.getKeyAlgorithms());
+        return config;
     }
 
     static final List<String> MODERN_KEY_ALGORITHMS = Collections.unmodifiableList(Arrays.asList(
@@ -207,6 +245,26 @@ public class SecurityProfileTest {
         final List<String> expected = new ArrayList<>(Arrays.asList(ciphers));
         expected.retainAll(available);
         return expected;
+    }
+
+    static final List<String> ML_DSA_KEY_ALGORITHMS = Collections.unmodifiableList(Arrays.asList(
+            "ssh-mldsa-65", "ssh-mldsa-87", "ssh-mldsa-44"));
+
+    static final String ML_DSA_REASON = "Requires an ML-DSA implementation (Bouncy Castle or the JDK's own)";
+
+    static boolean mlDsaSupported() {
+        return SignatureMLDSA.ParameterSet.MLDSA65.isSupported();
+    }
+
+    /** The ML-DSA key algorithms when the runtime supports them, then {@code rest}. */
+    static List<String> withOptionalMlDsa(List<String> rest) {
+        final List<String> expected = withOptionalMlDsa();
+        expected.addAll(rest);
+        return expected;
+    }
+
+    static List<String> withOptionalMlDsa() {
+        return mlDsaSupported() ? new ArrayList<>(ML_DSA_KEY_ALGORITHMS) : new ArrayList<>();
     }
 
     static List<String> withOptionalMlKem(String... rest) {

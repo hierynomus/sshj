@@ -17,6 +17,7 @@ package net.schmizz.sshj;
 
 import com.hierynomus.sshj.key.KeyAlgorithm;
 import com.hierynomus.sshj.key.KeyAlgorithms;
+import com.hierynomus.sshj.signature.SignatureMLDSA;
 import com.hierynomus.sshj.transport.cipher.BlockCiphers;
 import com.hierynomus.sshj.transport.cipher.ChachaPolyCiphers;
 import com.hierynomus.sshj.transport.cipher.GcmCiphers;
@@ -159,8 +160,8 @@ public enum SecurityProfile {
      * Modern algorithms that current servers support, close to what the OpenSSH client offers by default. Unlike
      * {@link #LEGACY} it leaves out SHA-1 signatures ({@code ssh-rsa}), DSA, SHA-1 key exchanges, CBC modes and the
      * old ciphers and MACs. It offers hybrid post-quantum key exchange where the runtime supports it, then
-     * Curve25519, ECDH and SHA-2 Diffie-Hellman; Ed25519, ECDSA and RSA with SHA-2 keys; ChaCha20-Poly1305, AES-GCM
-     * and AES-CTR; HMAC-SHA2.
+     * Curve25519, ECDH and SHA-2 Diffie-Hellman; ML-DSA keys where the runtime supports them, then Ed25519, ECDSA and
+     * RSA with SHA-2 keys; ChaCha20-Poly1305, AES-GCM and AES-CTR; HMAC-SHA2.
      */
     DEFAULT {
         @Override
@@ -215,13 +216,26 @@ public enum SecurityProfile {
     },
 
     /**
-     * {@link #HARDENED}, but with only the hybrid post-quantum key exchange {@code mlkem768x25519-sha256}, so a
-     * connection never falls back to a key exchange that a future quantum computer could break. Only the key
-     * exchange is post-quantum: host and user keys are not. Needs ML-KEM support in the runtime (Java 21+ with an
-     * ML-KEM provider, or Bouncy Castle); {@link #getKeyExchangeFactories()}, and so creating a config with this
-     * profile, fails when it is missing.
+     * {@link #HARDENED}, but with only post-quantum algorithms where a classical one could be broken by a future
+     * quantum computer: the hybrid key exchange {@code mlkem768x25519-sha256}, and the ML-DSA host and user key
+     * algorithms {@code ssh-mldsa-65}, {@code ssh-mldsa-87} and {@code ssh-mldsa-44}. A connection never falls back to
+     * a classical key exchange or host key, so the server needs an ML-DSA host key, and public key authentication needs
+     * an ML-DSA key. Needs ML-KEM and ML-DSA support in the runtime (Bouncy Castle, or a recent JDK);
+     * {@link #getKeyExchangeFactories()} and {@link #getKeyAlgorithms()}, and so creating a config with this profile,
+     * fail when it is missing.
      */
     POST_QUANTUM {
+        @Override
+        public List<Factory.Named<KeyAlgorithm>> getKeyAlgorithms() {
+            final List<Factory.Named<KeyAlgorithm>> algorithms = mlDsaKeyAlgorithms();
+            if (algorithms.isEmpty()) {
+                throw new IllegalStateException("The POST_QUANTUM security profile needs the ssh-mldsa-* key "
+                        + "algorithms, which this runtime does not support: it requires a JCA provider for ML-DSA, "
+                        + "such as Bouncy Castle or the JDK's own");
+            }
+            return algorithms;
+        }
+
         @Override
         public List<Factory.Named<KeyExchange>> getKeyExchangeFactories() {
             if (!MLKEM768X25519SHA256.isSupported()) {
@@ -240,7 +254,11 @@ public enum SecurityProfile {
      */
     public abstract List<Factory.Named<KeyExchange>> getKeyExchangeFactories();
 
-    /** The host and user key algorithms of this profile, most preferred first. */
+    /**
+     * The host and user key algorithms of this profile, most preferred first.
+     *
+     * @throws IllegalStateException for {@link #POST_QUANTUM} when the runtime has no ML-DSA support
+     */
     public List<Factory.Named<KeyAlgorithm>> getKeyAlgorithms() {
         return modernKeyAlgorithms();
     }
@@ -267,7 +285,7 @@ public enum SecurityProfile {
      * Sets the key exchanges, key algorithms, ciphers and MACs of {@code config} to those of this profile, leaving
      * out ciphers the runtime cannot provide. Everything else in the config is left as it is.
      *
-     * @throws IllegalStateException for {@link #POST_QUANTUM} when the runtime has no ML-KEM support
+     * @throws IllegalStateException for {@link #POST_QUANTUM} when the runtime has no ML-KEM or no ML-DSA support
      */
     public void init(ConfigImpl config) {
         config.setKeyExchangeFactories(getKeyExchangeFactories());
@@ -310,8 +328,25 @@ public enum SecurityProfile {
         return factories;
     }
 
+    /** The ML-DSA key algorithms the runtime supports, the draft's recommended {@code ssh-mldsa-65} first. */
+    private static List<Factory.Named<KeyAlgorithm>> mlDsaKeyAlgorithms() {
+        final List<Factory.Named<KeyAlgorithm>> algorithms = new ArrayList<>();
+        if (SignatureMLDSA.ParameterSet.MLDSA65.isSupported()) {
+            algorithms.add(KeyAlgorithms.MLDSA65());
+        }
+        if (SignatureMLDSA.ParameterSet.MLDSA87.isSupported()) {
+            algorithms.add(KeyAlgorithms.MLDSA87());
+        }
+        if (SignatureMLDSA.ParameterSet.MLDSA44.isSupported()) {
+            algorithms.add(KeyAlgorithms.MLDSA44());
+        }
+        return algorithms;
+    }
+
+    /** ML-DSA where the runtime supports it, then the classical algorithms that current servers support. */
     private static List<Factory.Named<KeyAlgorithm>> modernKeyAlgorithms() {
-        return new ArrayList<>(Arrays.<Factory.Named<KeyAlgorithm>>asList(
+        final List<Factory.Named<KeyAlgorithm>> algorithms = mlDsaKeyAlgorithms();
+        algorithms.addAll(Arrays.<Factory.Named<KeyAlgorithm>>asList(
                 KeyAlgorithms.EdDSA25519CertV01(),
                 KeyAlgorithms.EdDSA25519(),
                 KeyAlgorithms.SkSSHEd25519(),
@@ -326,5 +361,6 @@ public enum SecurityProfile {
                 KeyAlgorithms.RSASHA256(),
                 KeyAlgorithms.RSASHA512CertV01(),
                 KeyAlgorithms.RSASHA256CertV01()));
+        return algorithms;
     }
 }

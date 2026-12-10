@@ -79,15 +79,15 @@ SSHClient client = new SSHClient(new DefaultConfig(SecurityProfile.HARDENED));
   Use it only for old servers or devices that support nothing better. Before 0.50.0 this was what `DefaultConfig` offered.
 `DEFAULT`::
   Modern algorithms that current servers support, close to the OpenSSH client defaults: `mlkem768x25519-sha256` when available,
-  Curve25519, ECDH and SHA-2 Diffie-Hellman key exchange; Ed25519, ECDSA and `rsa-sha2-*` keys; ChaCha20-Poly1305, AES-GCM and
-  AES-CTR; HMAC-SHA2.
+  Curve25519, ECDH and SHA-2 Diffie-Hellman key exchange; `ssh-mldsa-*` keys when available, Ed25519, ECDSA and `rsa-sha2-*` keys;
+  ChaCha20-Poly1305, AES-GCM and AES-CTR; HMAC-SHA2.
 `HARDENED`::
   For servers known to be current: `mlkem768x25519-sha256` when available, Curve25519 and the SHA-512 Diffie-Hellman groups;
   only authenticated encryption (ChaCha20-Poly1305, AES-GCM); only encrypt-then-MAC HMAC-SHA2.
 `POST_QUANTUM`::
-  `HARDENED` with `mlkem768x25519-sha256` as the only key exchange, so a connection never falls back to a classical one.
-  Only the key exchange is post-quantum, not the host and user keys. Creating the config fails if the runtime has no
-  ML-KEM support (see below).
+  `HARDENED` with only post-quantum algorithms: `mlkem768x25519-sha256` as the only key exchange and `ssh-mldsa-*` as the only
+  host and user keys, so a connection never falls back to a classical one. The server needs an ML-DSA host key, and public key
+  authentication an ML-DSA key. Creating the config fails if the runtime has no ML-KEM or no ML-DSA support (see below).
 
 Any profile can still be adjusted with the setters on `Config`, and `SecurityProfile.HARDENED.init(config)` applies a profile's
 algorithms to a config you built yourself. Each profile also exposes its lists, for example `SecurityProfile.DEFAULT.getCipherFactories()`.
@@ -119,7 +119,15 @@ SSHJ also supports the following extended (non official) key exchange algorithms
 
 signatures::
   `ssh-rsa`, `ssh-dss`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-ed25519`, `ssh-rsa2-256`, `ssh-rsa2-512`,
-  `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ssh-ed25519@openssh.com` (FIDO/U2F security keys)
+  `sk-ecdsa-sha2-nistp256@openssh.com`, `sk-ssh-ed25519@openssh.com` (FIDO/U2F security keys),
+  `ssh-mldsa-44`, `ssh-mldsa-65`, `ssh-mldsa-87`
++
+`ssh-mldsa-*` are the pure ML-DSA (NIST FIPS 204) post-quantum signatures from
+https://datatracker.ietf.org/doc/draft-sfluhrer-ssh-mldsa[draft-sfluhrer-ssh-mldsa]. They need a JCA provider for ML-DSA
+(Bouncy Castle, or the JDK's own in Java 24+ and recent Java 17 and 21 updates). When available they are preferred over all
+other key algorithms, otherwise they are silently omitted (except with the `POST_QUANTUM` profile, which then refuses to be
+created). As with other key types, a host already in `known_hosts` keeps its known key type. sshj reads and writes ML-DSA public keys; it cannot yet load ML-DSA private key files, as the
+draft defines no private key format.
 
 mac::
   `hmac-md5`, `hmac-md5-96`, `hmac-sha1`, `hmac-sha1-96`, `hmac-sha2-256`, `hmac-sha2-512`, `hmac-ripemd160`, `hmac-ripemd160@openssh.com`

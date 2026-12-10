@@ -17,6 +17,7 @@ package net.schmizz.sshj.common;
 
 import com.hierynomus.sshj.common.KeyAlgorithm;
 import com.hierynomus.sshj.signature.SignatureEdDSA;
+import com.hierynomus.sshj.signature.SignatureMLDSA;
 import com.hierynomus.sshj.userauth.certificate.Certificate;
 import com.hierynomus.sshj.userauth.fido.SecurityKeyPrivateKey;
 import com.hierynomus.sshj.userauth.fido.SecurityKeyPublicKey;
@@ -206,6 +207,60 @@ public enum KeyType {
                 return false;
             }
             return "EdDSA".equals(key.getAlgorithm()) || "Ed25519".equals(key.getAlgorithm());
+        }
+    },
+
+    /** Pure ML-DSA-44 (draft-sfluhrer-ssh-mldsa) */
+    MLDSA44("ssh-mldsa-44") {
+        @Override
+        public PublicKey readPubKeyFromBuffer(Buffer<?> buf) throws GeneralSecurityException {
+            return readMLDSAPublicKey(SignatureMLDSA.ParameterSet.MLDSA44, buf);
+        }
+
+        @Override
+        protected void writePubKeyContentsIntoBuffer(PublicKey pk, Buffer<?> buf) {
+            buf.putBytes(SignatureMLDSA.ParameterSet.MLDSA44.encodePublicKey(pk));
+        }
+
+        @Override
+        protected boolean isMyType(Key key) {
+            return SignatureMLDSA.ParameterSet.MLDSA44.isMyKey(key);
+        }
+    },
+
+    /** Pure ML-DSA-65 (draft-sfluhrer-ssh-mldsa) */
+    MLDSA65("ssh-mldsa-65") {
+        @Override
+        public PublicKey readPubKeyFromBuffer(Buffer<?> buf) throws GeneralSecurityException {
+            return readMLDSAPublicKey(SignatureMLDSA.ParameterSet.MLDSA65, buf);
+        }
+
+        @Override
+        protected void writePubKeyContentsIntoBuffer(PublicKey pk, Buffer<?> buf) {
+            buf.putBytes(SignatureMLDSA.ParameterSet.MLDSA65.encodePublicKey(pk));
+        }
+
+        @Override
+        protected boolean isMyType(Key key) {
+            return SignatureMLDSA.ParameterSet.MLDSA65.isMyKey(key);
+        }
+    },
+
+    /** Pure ML-DSA-87 (draft-sfluhrer-ssh-mldsa) */
+    MLDSA87("ssh-mldsa-87") {
+        @Override
+        public PublicKey readPubKeyFromBuffer(Buffer<?> buf) throws GeneralSecurityException {
+            return readMLDSAPublicKey(SignatureMLDSA.ParameterSet.MLDSA87, buf);
+        }
+
+        @Override
+        protected void writePubKeyContentsIntoBuffer(PublicKey pk, Buffer<?> buf) {
+            buf.putBytes(SignatureMLDSA.ParameterSet.MLDSA87.encodePublicKey(pk));
+        }
+
+        @Override
+        protected boolean isMyType(Key key) {
+            return SignatureMLDSA.ParameterSet.MLDSA87.isMyKey(key);
         }
     },
 
@@ -487,6 +542,15 @@ public enum KeyType {
             if (kt.sType.equals(sType))
                 return kt;
         return UNKNOWN;
+    }
+
+    private static PublicKey readMLDSAPublicKey(SignatureMLDSA.ParameterSet parameterSet, Buffer<?> buf)
+            throws GeneralSecurityException {
+        try {
+            return parameterSet.decodePublicKey(buf.readBytes());
+        } catch (Buffer.BufferException be) {
+            throw new SSHRuntimeException(be);
+        }
     }
 
     @Override
