@@ -43,7 +43,7 @@ import java.security.spec.X509EncodedKeySpec;
  *   <li>Shared secret: {@value #SHARED_SECRET_LENGTH} bytes</li>
  * </ul>
  */
-public final class MLKEM768 {
+public final class MLKEM768 implements HybridKEM {
 
     /** Length in bytes of an ML-KEM-768 public key. */
     public static final int PUBLIC_KEY_LENGTH = 1184;
@@ -87,6 +87,16 @@ public final class MLKEM768 {
 
     private KeyPair keyPair;
 
+    @Override
+    public int getPublicKeyLength() {
+        return PUBLIC_KEY_LENGTH;
+    }
+
+    @Override
+    public int getCiphertextLength() {
+        return CIPHERTEXT_LENGTH;
+    }
+
     /**
      * Generate an ephemeral ML-KEM-768 key pair via the JCA.
      *
@@ -96,6 +106,7 @@ public final class MLKEM768 {
      * @throws GeneralSecurityException if no JCA provider supports ML-KEM-768 or the
      *         encoded public key is malformed
      */
+    @Override
     public byte[] generateKeyPair() throws GeneralSecurityException {
         keyPair = SecurityUtils.getKeyPairGenerator(KEY_ALGORITHM).generateKeyPair();
         final byte[] spki = keyPair.getPublic().getEncoded();
@@ -116,6 +127,7 @@ public final class MLKEM768 {
      * @return the shared secret (length {@value #SHARED_SECRET_LENGTH})
      * @throws GeneralSecurityException if the ciphertext has an invalid length or no key pair has been generated
      */
+    @Override
     public byte[] decapsulate(final byte[] ciphertext) throws GeneralSecurityException {
         if (keyPair == null) {
             throw new GeneralSecurityException("ML-KEM-768 key pair has not been generated");
