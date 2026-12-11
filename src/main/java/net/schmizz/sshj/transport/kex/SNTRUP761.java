@@ -35,7 +35,7 @@ import java.security.GeneralSecurityException;
  *   <li>Shared secret: {@value #SHARED_SECRET_LENGTH} bytes</li>
  * </ul>
  */
-public final class SNTRUP761 implements HybridKEM {
+public final class SNTRUP761 implements KeyExchangeKEM {
 
     /** Length in bytes of an sntrup761 public key. */
     public static final int PUBLIC_KEY_LENGTH = 1158;

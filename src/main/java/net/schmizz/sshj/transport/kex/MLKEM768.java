@@ -43,7 +43,7 @@ import java.security.spec.X509EncodedKeySpec;
  *   <li>Shared secret: {@value #SHARED_SECRET_LENGTH} bytes</li>
  * </ul>
  */
-public final class MLKEM768 implements HybridKEM {
+public final class MLKEM768 implements KeyExchangeKEM {
 
     /** Length in bytes of an ML-KEM-768 public key. */
     public static final int PUBLIC_KEY_LENGTH = 1184;
