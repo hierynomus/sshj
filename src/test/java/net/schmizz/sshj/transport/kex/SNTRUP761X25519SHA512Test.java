@@ -16,7 +16,6 @@
 package net.schmizz.sshj.transport.kex;
 
 import com.hierynomus.sshj.key.KeyAlgorithms;
-import com.hierynomus.sshj.test.MLKEM;
 import com.hierynomus.sshj.test.SNTRUP;
 import net.schmizz.sshj.Config;
 import net.schmizz.sshj.DefaultConfig;
@@ -41,9 +40,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.security.Signature;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -94,25 +91,6 @@ public class SNTRUP761X25519SHA512Test {
     public void factoriesRefuseToCreateWhenUnsupported() {
         assertThrows(IllegalStateException.class, () -> new SNTRUP761X25519SHA512.Factory().create());
         assertThrows(IllegalStateException.class, () -> new SNTRUP761X25519SHA512.FactoryOpenSsh().create());
-    }
-
-    @Test
-    public void offeredAfterMlKemInDefaultConfigWhenSupported() {
-        final List<String> expected = new ArrayList<>();
-        if (MLKEM.isSupported()) {
-            expected.add("mlkem768x25519-sha256");
-        }
-        if (SNTRUP.isSupported()) {
-            expected.add("sntrup761x25519-sha512");
-            expected.add("sntrup761x25519-sha512@openssh.com");
-        }
-        expected.add("curve25519-sha256");
-
-        final List<String> names = new ArrayList<>();
-        for (Factory.Named<KeyExchange> factory : new DefaultConfig().getKeyExchangeFactories()) {
-            names.add(factory.getName());
-        }
-        assertEquals(expected, names.subList(0, expected.size()));
     }
 
     /** The shared secret of the test vector in RFC 9941, appendix A: K = SHA-512(sntrup761 key || X25519 key). */

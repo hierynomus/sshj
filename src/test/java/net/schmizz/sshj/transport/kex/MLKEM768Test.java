@@ -16,7 +16,6 @@
 package net.schmizz.sshj.transport.kex;
 
 import org.junit.jupiter.api.condition.DisabledIf;
-import com.hierynomus.sshj.test.MLKEM;
 import net.schmizz.sshj.common.SshjKEM;
 import org.junit.jupiter.api.Test;
 
@@ -27,8 +26,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-@DisabledIf(value = MLKEM.UNSUPPORTED, disabledReason = MLKEM.REASON)
+@DisabledIf("isUnsupported")
 public class MLKEM768Test {
+
+    private static final MLKEM.ParameterSet PARAMETER_SET = MLKEM.ParameterSet.MLKEM768;
+
+    static boolean isUnsupported() {
+        return !PARAMETER_SET.isSupported();
+    }
 
     @Test
     public void generateKeyPairProducesCorrectlySizedPublicKey() throws GeneralSecurityException {

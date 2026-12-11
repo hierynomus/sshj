@@ -15,7 +15,7 @@
  */
 package net.schmizz.sshj.transport.kex;
 
-import com.hierynomus.sshj.test.MLKEM;
+import com.hierynomus.sshj.test.MLKEMX25519HybridSupport;
 import net.schmizz.sshj.DefaultConfig;
 import net.schmizz.sshj.common.Factory;
 import net.schmizz.sshj.common.SecurityUtils;
@@ -48,7 +48,7 @@ public class MLKEM768X25519SHA256Test {
     @ParameterizedTest
     @ValueSource(strings = {"KeyPairGenerator", "KeyAgreement", "KeyFactory"})
     public void requiresEachX25519Service(String missingService) {
-        assumeTrue(MLKEM768X25519SHA256.isSupported(), MLKEM.REASON);
+        assumeTrue(MLKEM768X25519SHA256.isSupported(), MLKEMX25519HybridSupport.REASON);
         try (MockedStatic<SecurityUtils> securityUtils = mockStatic(SecurityUtils.class, CALLS_REAL_METHODS)) {
             securityUtils.when(() -> SecurityUtils.isAlgorithmAvailable(missingService, "X25519")).thenReturn(false);
             assertFalse(MLKEM768X25519SHA256.isSupported());
@@ -57,7 +57,7 @@ public class MLKEM768X25519SHA256Test {
     }
 
     @Test
-    @DisabledIf(value = MLKEM.UNSUPPORTED, disabledReason = MLKEM.REASON)
+    @DisabledIf(value = MLKEMX25519HybridSupport.UNSUPPORTED, disabledReason = MLKEMX25519HybridSupport.REASON)
     public void factoryProducesFreshInstances() {
         final MLKEM768X25519SHA256.Factory factory = new MLKEM768X25519SHA256.Factory();
         final KeyExchange first = factory.create();
@@ -69,14 +69,14 @@ public class MLKEM768X25519SHA256Test {
     }
 
     @Test
-    @EnabledIf(value = MLKEM.SUPPORTED, disabledReason = MLKEM.REASON)
+    @EnabledIf(value = MLKEMX25519HybridSupport.SUPPORTED, disabledReason = MLKEMX25519HybridSupport.REASON)
     public void registeredFirstInDefaultConfigWhenSupported() {
         final List<Factory.Named<KeyExchange>> factories = new DefaultConfig().getKeyExchangeFactories();
         assertEquals("mlkem768x25519-sha256", factories.get(0).getName());
     }
 
     @Test
-    @DisabledIf(value = MLKEM.SUPPORTED, disabledReason = "ML-KEM-768/X25519 is supported on this runtime")
+    @DisabledIf(value = MLKEMX25519HybridSupport.SUPPORTED, disabledReason = "ML-KEM-768/X25519 is supported on this runtime")
     public void notAdvertisedInDefaultConfigWhenUnsupported() {
         for (final Factory.Named<KeyExchange> factory : new DefaultConfig().getKeyExchangeFactories()) {
             assertNotEquals("mlkem768x25519-sha256", factory.getName());
@@ -84,7 +84,7 @@ public class MLKEM768X25519SHA256Test {
     }
 
     @Test
-    @DisabledIf(value = MLKEM.SUPPORTED, disabledReason = "ML-KEM-768/X25519 is supported on this runtime")
+    @DisabledIf(value = MLKEMX25519HybridSupport.SUPPORTED, disabledReason = "ML-KEM-768/X25519 is supported on this runtime")
     public void factoryRefusesToCreateWhenUnsupported() {
         assertThrows(IllegalStateException.class, () -> new MLKEM768X25519SHA256.Factory().create());
     }
