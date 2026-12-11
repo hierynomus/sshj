@@ -197,10 +197,14 @@ public interface Transport
      * <p/>
      * The {@code payload} {@link SSHPacket} should have 5 bytes free at the beginning to avoid a performance penalty
      * associated with making space for header bytes (packet length, padding length).
+     * <p/>
+     * While a key exchange is ongoing, packets other than key exchange and transport layer messages are queued and
+     * sent once it completes, without waiting for it.
      *
      * @param payload the {@link SSHPacket} containing data to send
      *
-     * @return sequence number of the sent packet
+     * @return sequence number of the sent packet, or {@code -1} if it was queued until the ongoing key exchange
+     *         completes
      *
      * @throws TransportException if an error occurred sending the packet
      */
