@@ -16,6 +16,7 @@
 package com.hierynomus.sshj.test.concurrent;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.platform.testkit.engine.EngineTestKit;
 import org.junit.platform.testkit.engine.Events;
 
@@ -25,7 +26,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 import static org.junit.platform.testkit.engine.EventConditions.displayName;
 import static org.junit.platform.testkit.engine.EventConditions.event;
@@ -37,7 +37,10 @@ import static org.junit.platform.testkit.engine.TestExecutionResultConditions.su
 
 public class ConcurrentTestExtensionTest {
 
-    /** Set while the sample classes below run through the test kit, so that they do nothing when run on their own. */
+    /** Enables the sample classes below only while they run through the test kit, not when run on their own. */
+    private static final String SAMPLES_ENABLED =
+            "com.hierynomus.sshj.test.concurrent.ConcurrentTestExtensionTest#samplesEnabled";
+
     private static volatile boolean runningSamples;
 
     private final CountDownLatch allStarted = new CountDownLatch(4);
@@ -82,6 +85,10 @@ public class ConcurrentTestExtensionTest {
                         && m.contains("java.lang.Thread.sleep")))));
     }
 
+    static boolean samplesEnabled() {
+        return runningSamples;
+    }
+
     private static Events runSample(Class<?> sample) {
         runningSamples = true;
         try {
@@ -91,36 +98,36 @@ public class ConcurrentTestExtensionTest {
         }
     }
 
+    @EnabledIf(SAMPLES_ENABLED)
     static class Rounds {
         @ConcurrentTest(rounds = 3)
         void passes(ConcurrentThread thread) {
-            assumeTrue(runningSamples);
             assertThat(thread.round()).isBetween(1, 3);
         }
     }
 
+    @EnabledIf(SAMPLES_ENABLED)
     static class Failing {
         @ConcurrentTest
         void fails(ConcurrentThread thread) {
-            assumeTrue(runningSamples);
             if (thread.index() == 1) {
                 throw new IllegalStateException("thread 1 failed");
             }
         }
     }
 
+    @EnabledIf(SAMPLES_ENABLED)
     static class AllFailing {
         @ConcurrentTest
         void fails(ConcurrentThread thread) {
-            assumeTrue(runningSamples);
             throw new IllegalStateException(thread + " failed");
         }
     }
 
+    @EnabledIf(SAMPLES_ENABLED)
     static class Hanging {
         @ConcurrentTest(timeoutMs = 500)
         void hangs(ConcurrentThread thread) throws InterruptedException {
-            assumeTrue(runningSamples);
             if (thread.index() == 1) {
                 Thread.sleep(TimeUnit.MINUTES.toMillis(1));
             }

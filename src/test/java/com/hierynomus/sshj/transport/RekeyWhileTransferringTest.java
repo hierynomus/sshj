@@ -23,8 +23,9 @@ import net.schmizz.sshj.common.IOUtils;
 import net.schmizz.sshj.connection.channel.direct.Session;
 import net.schmizz.sshj.sftp.RemoteFile;
 import net.schmizz.sshj.sftp.SFTPClient;
-import org.apache.sshd.common.util.OsUtils;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,7 +39,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * Transfers data over the channel types sshj offers, while another thread keeps starting key exchanges. Writers
@@ -117,22 +117,22 @@ public class RekeyWhileTransferringTest {
     }
 
     @ConcurrentTest(rounds = 3)
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "runs cat on the server")
     void commandOutput(ConcurrentThread thread) throws Exception {
-        assumeFalse(OsUtils.isWin32(), "runs cat on the server");
         whileRekeying(thread, () -> assertThat(commandOutput("cat " + file.getPath(), false)).isEqualTo(data));
     }
 
     /** With auto-expand, the transport reader itself sends the window adjusts. */
     @ConcurrentTest(rounds = 3)
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "runs cat on the server")
     void commandOutputWithAutoExpand(ConcurrentThread thread) throws Exception {
-        assumeFalse(OsUtils.isWin32(), "runs cat on the server");
         whileRekeying(thread, () -> assertThat(commandOutput("cat " + file.getPath(), true)).isEqualTo(data));
     }
 
     /** The server closes the channel of each command, which the transport reader answers with our CHANNEL_CLOSE. */
     @ConcurrentTest(rounds = 3)
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "runs echo on the server")
     void shortCommands(ConcurrentThread thread) throws Exception {
-        assumeFalse(OsUtils.isWin32(), "runs echo on the server");
         whileRekeying(thread, () -> {
             for (int i = 0; i < 10; i++) {
                 assertThat(new String(commandOutput("echo " + i, false), StandardCharsets.UTF_8).trim())
