@@ -25,7 +25,7 @@ import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 
-/** ML-KEM key operations for the parameter sets used in RFC 10042. */
+/** FIPS 203 ML-KEM key operations. */
 final class MLKEM implements KeyExchangeKEM {
 
     static final int SHARED_SECRET_LENGTH = 32;
@@ -33,6 +33,7 @@ final class MLKEM implements KeyExchangeKEM {
     private static final String KEM_ALGORITHM = "ML-KEM";
 
     enum ParameterSet {
+        MLKEM512("ML-KEM-512", 800, 768, 1),
         MLKEM768("ML-KEM-768", 1184, 1088, 2),
         MLKEM1024("ML-KEM-1024", 1568, 1568, 3);
 
@@ -117,7 +118,7 @@ final class MLKEM implements KeyExchangeKEM {
 
     /**
      * RFC 9935 uses a parameter-set OID (2.16.840.1.101.3.4.4.x) and puts the raw key
-     * in an unpadded BIT STRING. The sizes of both supported parameter sets use
+     * in an unpadded BIT STRING. The sizes of all three parameter sets use
      * two-byte DER lengths for the BIT STRING and the outer SEQUENCE.
      */
     private static byte[] subjectPublicKeyInfoPrefix(int publicKeyLength, int oidSuffix) {

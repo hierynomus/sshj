@@ -83,8 +83,9 @@ public interface KeyExchange {
      * the exchange hash and deriving session keys.
      * <p>
      * Most key exchange methods encode K as an SSH {@code mpint} (RFC 4253). PQ/T
-     * hybrids defined in RFC 9941 and RFC 10042 encode K as an SSH {@code string}
-     * (a fixed-length byte array) and override this method.
+     * hybrids defined in RFC 9941 and RFC 10042 and the standalone ML-KEM
+     * methods in draft-harrison-sshm-mlkem-03 encode K as an SSH {@code string}
+     * and override this method.
      * </p>
      */
     default void putSharedSecret(Buffer.PlainBuffer buffer) {
