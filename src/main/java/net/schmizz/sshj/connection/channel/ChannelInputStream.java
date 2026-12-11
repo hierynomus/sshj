@@ -177,7 +177,7 @@ public final class ChannelInputStream
         }
     }
 
-    private void checkWindow() throws TransportException {
+    private void checkWindow() throws TransportException, ConnectionException {
         /*
          * Window must fit in remaining buffer capacity. We already expect win.size() amount of data to arrive. The
          * difference between that and the remaining capacity is the maximum adjustment we can make to the window.
@@ -185,10 +185,16 @@ public final class ChannelInputStream
         final long maxAdjustment = buf.maxPossibleRemainingCapacity() - win.getSize();
         final long adjustment = Math.min(win.neededAdjustment(), maxAdjustment);
         if (adjustment > 0) {
-            log.debug("Sending SSH_MSG_CHANNEL_WINDOW_ADJUST to #{} for {} bytes", chan.getRecipient(), adjustment);
-            trans.write(new SSHPacket(Message.CHANNEL_WINDOW_ADJUST)
-                    .putUInt32FromInt(chan.getRecipient()).putUInt32(adjustment));
-            win.expand(adjustment);
+            // Data may still be read after we sent CHANNEL_CLOSE, and a window adjust following it can refer to a
+            // channel the server already freed.
+            final boolean sent = chan.whileOpen(() -> {
+                log.debug("Sending SSH_MSG_CHANNEL_WINDOW_ADJUST to #{} for {} bytes", chan.getRecipient(), adjustment);
+                trans.write(new SSHPacket(Message.CHANNEL_WINDOW_ADJUST)
+                        .putUInt32FromInt(chan.getRecipient()).putUInt32(adjustment));
+            });
+            if (sent) {
+                win.expand(adjustment);
+            }
         }
     }
 

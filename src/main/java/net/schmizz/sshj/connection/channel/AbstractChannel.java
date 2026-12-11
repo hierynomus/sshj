@@ -314,7 +314,8 @@ public abstract class AbstractChannel
     // This particularly happens when the transport.Reader thread passes an eof from the server to the
     // ChannelInputStream, the reading library-user thread returns, and closes the channel at the same time as the
     // transport.Reader thread receives the subsequent CHANNEL_CLOSE from the server.
-    boolean whileOpen(TransportRunnable runnable) throws TransportException, ConnectionException {
+    @Override
+    public boolean whileOpen(TransportRunnable runnable) throws TransportException, ConnectionException {
         openCloseLock.lock();
         try {
             if (isOpen()) {
