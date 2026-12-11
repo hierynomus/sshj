@@ -25,11 +25,11 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 
 /**
- * Implementation of {@link SshjKEM} backed by the JDK 21+ {@code javax.crypto.KEM} API,
+ * Implementation of {@link SshjKEM} backed by the JDK {@code javax.crypto.KEM} API,
  * accessed reflectively so that this class compiles on Java 8 source level.
  *
- * <p>On Java versions older than 21 the {@code javax.crypto.KEM} class is absent and the
- * static initializer leaves {@link #API_AVAILABLE} {@code false}. Callers should query
+ * <p>When the runtime lacks {@code javax.crypto.KEM}, the static initializer leaves
+ * {@link #API_AVAILABLE} {@code false}. Callers should query
  * {@link #isApiAvailable()} (or call through {@link SecurityUtils#getKEM(String)}, which
  * throws {@link NoSuchAlgorithmException} when the API is missing) before using this class.</p>
  */
@@ -70,7 +70,7 @@ final class JcaKEM implements SshjKEM {
             d = decapsulatorClass.getMethod("decapsulate", byte[].class);
             available = true;
         } catch (Throwable t) {
-            // Java < 21: javax.crypto.KEM not present. API_AVAILABLE stays false.
+            // The KEM API is unavailable on this runtime.
         }
         API_AVAILABLE = available;
         GET_INSTANCE = gi;
@@ -90,7 +90,7 @@ final class JcaKEM implements SshjKEM {
     static JcaKEM create(String algorithm, String provider)
             throws NoSuchAlgorithmException, NoSuchProviderException {
         if (!API_AVAILABLE) {
-            throw new NoSuchAlgorithmException("javax.crypto.KEM is not available; Java 21 or later is required");
+            throw new NoSuchAlgorithmException("javax.crypto.KEM is not available on this runtime");
         }
         try {
             Object kem = (provider == null)

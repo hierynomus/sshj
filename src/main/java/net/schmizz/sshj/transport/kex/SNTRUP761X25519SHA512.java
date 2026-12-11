@@ -15,6 +15,7 @@
  */
 package net.schmizz.sshj.transport.kex;
 
+import net.schmizz.sshj.common.SecurityUtils;
 import net.schmizz.sshj.transport.digest.SHA512;
 
 /**
@@ -32,10 +33,12 @@ public class SNTRUP761X25519SHA512 extends AbstractHybridX25519 {
      * Whether this hybrid key exchange can be used at runtime. sntrup761 is only implemented by Bouncy Castle, so
      * this requires Bouncy Castle on the classpath, on any JDK.
      *
-     * @return {@code true} iff Bouncy Castle's sntrup761 is reachable
+     * @return whether sntrup761, X25519, and SHA-512 are available
      */
     public static boolean isSupported() {
-        return SNTRUP761.isAvailable();
+        return SNTRUP761.isAvailable()
+                && Curve25519DH.isSupported()
+                && SecurityUtils.isAlgorithmAvailable("MessageDigest", "SHA-512");
     }
 
     /** Named factory for the {@code sntrup761x25519-sha512} key exchange (RFC 9941). */
@@ -66,8 +69,7 @@ public class SNTRUP761X25519SHA512 extends AbstractHybridX25519 {
 
     private static KeyExchange create(String name) {
         if (!isSupported()) {
-            throw new IllegalStateException(name + " is not supported on this runtime: requires Bouncy Castle "
-                    + "on the classpath");
+            throw new IllegalStateException(name + " is not supported on this runtime: requires sntrup761, X25519 and SHA-512");
         }
         return new SNTRUP761X25519SHA512();
     }

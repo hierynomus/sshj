@@ -69,15 +69,22 @@ abstract class AbstractHybridX25519 extends KeyExchangeBase {
             throws GeneralSecurityException, TransportException {
         super.init(trans, V_S, V_C, I_S, I_C);
         digest.init();
+        kEncoded = null;
 
         // Generate X25519 ephemeral key pair (C_PK1).
         x25519.init(null, trans.getConfig().getRandomFactory());
+        final byte[] x25519PublicKey = x25519.getE();
+        if (x25519PublicKey.length != Curve25519DH.KEY_LENGTH) {
+            throw new GeneralSecurityException("Unexpected X25519 public key length");
+        }
 
         // Generate the KEM ephemeral key pair (C_PK2).
         final byte[] kemPublicKey = kem.generateKeyPair();
+        if (kemPublicKey == null || kemPublicKey.length != kem.getPublicKeyLength()) {
+            throw new GeneralSecurityException("Unexpected KEM public key length");
+        }
 
         // C_INIT is the concatenation C_PK2 || C_PK1.
-        final byte[] x25519PublicKey = x25519.getE();
         cInit = new byte[kem.getPublicKeyLength() + Curve25519DH.KEY_LENGTH];
         System.arraycopy(kemPublicKey, 0, cInit, 0, kem.getPublicKeyLength());
         System.arraycopy(x25519PublicKey, 0, cInit, kem.getPublicKeyLength(), Curve25519DH.KEY_LENGTH);
@@ -103,8 +110,8 @@ abstract class AbstractHybridX25519 extends KeyExchangeBase {
             sReply = packet.readBytes();
             sig = packet.readBytes();
             hostKey = new Buffer.PlainBuffer(K_S).readPublicKey();
-        } catch (Buffer.BufferException be) {
-            throw new TransportException(be);
+        } catch (Buffer.BufferException | RuntimeException | LinkageError e) {
+            throw new TransportException(DisconnectReason.KEY_EXCHANGE_FAILED, "Invalid hybrid key exchange reply", e);
         }
 
         // S_REPLY = S_CT2 || S_PK1
@@ -120,16 +127,25 @@ abstract class AbstractHybridX25519 extends KeyExchangeBase {
         System.arraycopy(sReply, ciphertextLength, sPk1, 0, Curve25519DH.KEY_LENGTH);
 
         // K_PQ: decapsulate the KEM ciphertext.
-        final byte[] kPq = kem.decapsulate(sCt2);
+        final byte[] kPq;
+        try {
+            kPq = kem.decapsulate(sCt2);
+        } catch (GeneralSecurityException | RuntimeException | LinkageError e) {
+            throw new TransportException(DisconnectReason.KEY_EXCHANGE_FAILED, "KEM decapsulation failed", e);
+        }
 
         // K_CL: X25519 shared secret in raw byte form (NOT mpint), as required by the draft.
-        x25519.computeK(sPk1);
-        final byte[] kCl = x25519.getSharedSecretBytes();
+        final byte[] kCl;
+        try {
+            kCl = x25519.computeSharedSecret(sPk1);
+        } catch (GeneralSecurityException | RuntimeException | LinkageError e) {
+            throw new TransportException(DisconnectReason.KEY_EXCHANGE_FAILED, "X25519 key agreement failed", e);
+        }
 
         // Per RFC 8731, an all-zero output indicates a low-order point and MUST be rejected.
-        if (isAllZero(kCl)) {
+        if (kCl.length != Curve25519DH.KEY_LENGTH || isAllZero(kCl)) {
             throw new TransportException(DisconnectReason.KEY_EXCHANGE_FAILED,
-                    "X25519 key agreement produced an all-zero shared secret");
+                    "Invalid X25519 shared secret");
         }
 
         // K = HASH(K_PQ || K_CL), encoded as a string in H and key derivation.
