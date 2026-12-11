@@ -297,17 +297,17 @@ final class KeyExchanger
                         "Failed to verify negotiated algorithms `" + negotiatedAlgs + "`");
             }
         }
-        kex = Factory.Named.Util.create(transport.getConfig().getKeyExchangeFactories(),
-                                        negotiatedAlgs.getKeyExchangeAlgorithm());
-        transport.setHostKeyAlgorithm(Factory.Named.Util.create(transport.getConfig().getKeyAlgorithms(),
-                                      negotiatedAlgs.getSignatureAlgorithm()));
-
         try {
+            kex = Factory.Named.Util.create(transport.getConfig().getKeyExchangeFactories(),
+                                            negotiatedAlgs.getKeyExchangeAlgorithm());
+            transport.setHostKeyAlgorithm(Factory.Named.Util.create(transport.getConfig().getKeyAlgorithms(),
+                                          negotiatedAlgs.getSignatureAlgorithm()));
             kex.init(transport,
                      transport.getServerID(), transport.getClientID(),
                      serverProposal.getPacket().getCompactData(), clientProposal.getPacket().getCompactData());
-        } catch (GeneralSecurityException e) {
-            throw new TransportException(DisconnectReason.KEY_EXCHANGE_FAILED, e);
+        } catch (GeneralSecurityException | RuntimeException | LinkageError e) {
+            throw new TransportException(DisconnectReason.KEY_EXCHANGE_FAILED,
+                    "Could not initialize key exchange " + negotiatedAlgs.getKeyExchangeAlgorithm(), e);
         }
     }
 

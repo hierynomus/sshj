@@ -16,7 +16,6 @@
 package net.schmizz.sshj.transport.kex;
 
 import com.hierynomus.sshj.key.KeyAlgorithms;
-import com.hierynomus.sshj.test.MLKEM;
 import com.hierynomus.sshj.test.SNTRUP;
 import net.schmizz.sshj.Config;
 import net.schmizz.sshj.DefaultConfig;
@@ -25,6 +24,7 @@ import net.schmizz.sshj.common.DisconnectReason;
 import net.schmizz.sshj.common.Factory;
 import net.schmizz.sshj.common.Message;
 import net.schmizz.sshj.common.SSHPacket;
+import net.schmizz.sshj.common.SecurityUtils;
 import net.schmizz.sshj.common.SshjKEM;
 import net.schmizz.sshj.transport.Transport;
 import net.schmizz.sshj.transport.TransportException;
@@ -34,13 +34,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
 import java.security.Signature;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,7 +49,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -89,25 +91,6 @@ public class SNTRUP761X25519SHA512Test {
     public void factoriesRefuseToCreateWhenUnsupported() {
         assertThrows(IllegalStateException.class, () -> new SNTRUP761X25519SHA512.Factory().create());
         assertThrows(IllegalStateException.class, () -> new SNTRUP761X25519SHA512.FactoryOpenSsh().create());
-    }
-
-    @Test
-    public void offeredAfterMlKemInDefaultConfigWhenSupported() {
-        final List<String> expected = new ArrayList<>();
-        if (MLKEM.isSupported()) {
-            expected.add("mlkem768x25519-sha256");
-        }
-        if (SNTRUP.isSupported()) {
-            expected.add("sntrup761x25519-sha512");
-            expected.add("sntrup761x25519-sha512@openssh.com");
-        }
-        expected.add("curve25519-sha256");
-
-        final List<String> names = new ArrayList<>();
-        for (Factory.Named<KeyExchange> factory : new DefaultConfig().getKeyExchangeFactories()) {
-            names.add(factory.getName());
-        }
-        assertEquals(expected, names.subList(0, expected.size()));
     }
 
     /** The shared secret of the test vector in RFC 9941, appendix A: K = SHA-512(sntrup761 key || X25519 key). */
@@ -180,6 +163,21 @@ public class SNTRUP761X25519SHA512Test {
             final TransportException e = assertThrows(TransportException.class,
                     () -> server.client.next(Message.KEXDH_31, server.reply(sReply)));
             assertEquals(DisconnectReason.KEY_EXCHANGE_FAILED, e.getDisconnectReason());
+        }
+    }
+
+    @Test
+    @DisabledIf(value = SNTRUP.UNSUPPORTED, disabledReason = SNTRUP.REASON)
+    public void reportsKeyExchangeFailureWhenTheHostKeyProviderIsUnavailable() throws Exception {
+        final Server server = new Server();
+        final SSHPacket reply = server.reply(server.sReply);
+        try (MockedStatic<SecurityUtils> securityUtils = mockStatic(SecurityUtils.class, CALLS_REAL_METHODS)) {
+            securityUtils.when(() -> SecurityUtils.getKeyFactory("Ed25519"))
+                    .thenThrow(new NoSuchAlgorithmException("Test provider is unavailable"));
+
+            final TransportException failure = assertThrows(TransportException.class,
+                    () -> server.client.next(Message.KEXDH_31, reply));
+            assertEquals(DisconnectReason.KEY_EXCHANGE_FAILED, failure.getDisconnectReason());
         }
     }
 

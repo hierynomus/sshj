@@ -44,13 +44,16 @@ public class Curve25519DH extends DHBase {
     // Algorithm Identifier is set on Key Agreement Initialization
     private byte[] algorithmId = new byte[KEY_LENGTH];
 
-    // Raw shared secret bytes captured in computeK; preserved alongside the BigInteger so
-    // callers that need the fixed-length byte form (e.g. PQ/T hybrid key exchanges) can
-    // obtain it without having to deal with mpint sign-bit padding.
     private byte[] sharedSecretBytes;
 
     public Curve25519DH() {
         super(ALGORITHM, ALGORITHM);
+    }
+
+    static boolean isSupported() {
+        return SecurityUtils.isAlgorithmAvailable("KeyPairGenerator", ALGORITHM)
+                && SecurityUtils.isAlgorithmAvailable("KeyAgreement", ALGORITHM)
+                && SecurityUtils.isAlgorithmAvailable("KeyFactory", ALGORITHM);
     }
 
     /**
@@ -61,27 +64,26 @@ public class Curve25519DH extends DHBase {
      */
     @Override
     void computeK(final byte[] peerPublicKey) throws GeneralSecurityException {
+        sharedSecretBytes = computeSharedSecret(peerPublicKey);
+        setK(new BigInteger(1, sharedSecretBytes));
+    }
+
+    /**
+     * Returns the raw bytes of the most recently computed X25519 shared secret.
+     *
+     * @return the {@value #KEY_LENGTH}-byte shared secret, or {@code null} before key agreement
+     */
+    public byte[] getSharedSecretBytes() {
+        return sharedSecretBytes;
+    }
+
+    byte[] computeSharedSecret(final byte[] peerPublicKey) throws GeneralSecurityException {
         final KeyFactory keyFactory = SecurityUtils.getKeyFactory(ALGORITHM);
         final KeySpec peerPublicKeySpec = getPeerPublicKeySpec(peerPublicKey);
         final PublicKey generatedPeerPublicKey = keyFactory.generatePublic(peerPublicKeySpec);
 
         agreement.doPhase(generatedPeerPublicKey, true);
-        final byte[] sharedSecretKey = agreement.generateSecret();
-        sharedSecretBytes = sharedSecretKey;
-        final BigInteger sharedSecretNumber = new BigInteger(BigInteger.ONE.signum(), sharedSecretKey);
-        setK(sharedSecretNumber);
-    }
-
-    /**
-     * Returns the raw bytes of the most recently computed X25519 shared secret, i.e. the
-     * unmodified output of the underlying {@link javax.crypto.KeyAgreement}. For X25519
-     * the length is always {@value #KEY_LENGTH} bytes.
-     *
-     * @return the shared secret bytes, or {@code null} if {@link #computeK(byte[])} has
-     *         not been invoked yet.
-     */
-    public byte[] getSharedSecretBytes() {
-        return sharedSecretBytes;
+        return agreement.generateSecret();
     }
 
     /**

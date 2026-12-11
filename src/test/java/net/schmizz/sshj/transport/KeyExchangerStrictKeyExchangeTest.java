@@ -115,6 +115,28 @@ class KeyExchangerStrictKeyExchangeTest {
     }
 
     @Test
+    void reportsFailureWhenTheNegotiatedFactoryCannotBeCreated() throws Exception {
+        final IllegalStateException unavailable = new IllegalStateException("Test KEX is unavailable");
+        config.setKeyExchangeFactories(Collections.singletonList(new Factory.Named<KeyExchange>() {
+            @Override
+            public KeyExchange create() {
+                throw unavailable;
+            }
+
+            @Override
+            public String getName() {
+                return "mock-kex";
+            }
+        }));
+        keyExchanger.startKex(false);
+
+        assertThatExceptionOfType(TransportException.class)
+                .isThrownBy(() -> keyExchanger.handle(Message.KEXINIT, getKexInitPacket(false)))
+                .withCause(unavailable)
+                .satisfies(e -> assertThat(e.getDisconnectReason()).isEqualTo(DisconnectReason.KEY_EXCHANGE_FAILED));
+    }
+
+    @Test
     void finishNonStrictKex() throws Exception {
         keyExchanger.startKex(false);
 

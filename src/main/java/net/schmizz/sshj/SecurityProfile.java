@@ -34,6 +34,7 @@ import net.schmizz.sshj.transport.kex.DHGexSHA256;
 import net.schmizz.sshj.transport.kex.ECDHNistP;
 import net.schmizz.sshj.transport.kex.KeyExchange;
 import net.schmizz.sshj.transport.kex.MLKEM768X25519SHA256;
+import net.schmizz.sshj.transport.kex.MLKEMNistPHybrid;
 import net.schmizz.sshj.transport.kex.SNTRUP761X25519SHA512;
 import net.schmizz.sshj.transport.mac.MAC;
 import org.slf4j.Logger;
@@ -61,7 +62,7 @@ public enum SecurityProfile {
     LEGACY {
         @Override
         public List<Factory.Named<KeyExchange>> getKeyExchangeFactories() {
-            return withOptionalPostQuantum(
+            return withOptionalMlKemHybrids(
                     new Curve25519SHA256.Factory(),
                     new Curve25519SHA256.FactoryLibSsh(),
                     new DHGexSHA256.Factory(),
@@ -160,14 +161,15 @@ public enum SecurityProfile {
     /**
      * Modern algorithms that current servers support, close to what the OpenSSH client offers by default. Unlike
      * {@link #LEGACY} it leaves out SHA-1 signatures ({@code ssh-rsa}), DSA, SHA-1 key exchanges, CBC modes and the
-     * old ciphers and MACs. It offers hybrid post-quantum key exchange where the runtime supports it, then
-     * Curve25519, ECDH and SHA-2 Diffie-Hellman; ML-DSA keys where the runtime supports them, then Ed25519, ECDSA and
-     * RSA with SHA-2 keys; ChaCha20-Poly1305, AES-GCM and AES-CTR; HMAC-SHA2.
+     * old ciphers and MACs. It offers the X25519 hybrids and the two RFC 10042 hybrids over NIST curves where the
+     * runtime supports them, then Curve25519, ECDH and SHA-2 Diffie-Hellman. It offers ML-DSA keys where the runtime
+     * supports them, then Ed25519, ECDSA and RSA with SHA-2 keys. It uses ChaCha20-Poly1305, AES-GCM, AES-CTR and
+     * HMAC-SHA2.
      */
     DEFAULT {
         @Override
         public List<Factory.Named<KeyExchange>> getKeyExchangeFactories() {
-            return withOptionalPostQuantum(
+            return withOptionalMlKemHybrids(
                     new Curve25519SHA256.Factory(),
                     new Curve25519SHA256.FactoryLibSsh(),
                     new ECDHNistP.Factory256(),
@@ -325,6 +327,20 @@ public enum SecurityProfile {
      */
     @SafeVarargs
     private static List<Factory.Named<KeyExchange>> withOptionalPostQuantum(Factory.Named<KeyExchange>... classical) {
+        return keyExchanges(false, classical);
+    }
+
+    /**
+     * The X25519 hybrids followed by the RFC 10042 ML-KEM hybrids over NIST curves, then the
+     * classical methods and {@code ext-info-c}.
+     */
+    @SafeVarargs
+    private static List<Factory.Named<KeyExchange>> withOptionalMlKemHybrids(Factory.Named<KeyExchange>... classical) {
+        return keyExchanges(true, classical);
+    }
+
+    private static List<Factory.Named<KeyExchange>> keyExchanges(boolean includeNistHybrids,
+                                                                 Factory.Named<KeyExchange>[] classical) {
         final List<Factory.Named<KeyExchange>> factories = new ArrayList<>();
         if (MLKEM768X25519SHA256.isSupported()) {
             factories.add(new MLKEM768X25519SHA256.Factory());
@@ -332,6 +348,12 @@ public enum SecurityProfile {
         if (SNTRUP761X25519SHA512.isSupported()) {
             factories.add(new SNTRUP761X25519SHA512.Factory());
             factories.add(new SNTRUP761X25519SHA512.FactoryOpenSsh());
+        }
+        if (includeNistHybrids && MLKEMNistPHybrid.isSupported256()) {
+            factories.add(new MLKEMNistPHybrid.Factory256());
+        }
+        if (includeNistHybrids && MLKEMNistPHybrid.isSupported384()) {
+            factories.add(new MLKEMNistPHybrid.Factory384());
         }
         factories.addAll(Arrays.asList(classical));
         factories.add(new ExtInfoClientFactory());
