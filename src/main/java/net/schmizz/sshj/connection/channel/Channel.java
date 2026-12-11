@@ -148,6 +148,27 @@ public interface Channel extends Closeable, SSHPacketHandler, ErrorNotifiable {
     boolean isOpen();
 
     /**
+     * Runs {@code runnable} only if this channel is open and we have not sent {@code CHANNEL_CLOSE}, so that packets it
+     * writes for this channel cannot follow our {@code CHANNEL_CLOSE}.
+     * <p/>
+     * {@code runnable} runs while holding a lock that opening and closing this channel need, so it should do nothing
+     * but write packets to the transport. The default implementation only checks {@link #isOpen()} and does not guard
+     * against a concurrent close; {@link AbstractChannel} does.
+     *
+     * @param runnable writes packets for this channel
+     *
+     * @return whether the channel was open and {@code runnable} was run
+     */
+    default boolean whileOpen(AbstractChannel.TransportRunnable runnable)
+            throws TransportException, ConnectionException {
+        if (isOpen()) {
+            runnable.run();
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Set whether local window should automatically expand when data is received, irrespective of whether data has been
      * read from that stream. This is useful e.g. when a remote command produces a lot of output that would fill the
      * local window but you are not interested in reading from its {@code InputStream}.
