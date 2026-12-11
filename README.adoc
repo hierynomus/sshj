@@ -121,6 +121,13 @@ X25519 with Streamlined NTRU Prime sntrup761. OpenSSH 8.5 to 9.8 know it only as
 offers both names. No JDK implements sntrup761, so it is only offered when Bouncy Castle (`org.bouncycastle.pqc.crypto.ntruprime`)
 is on the classpath, right after `mlkem768x25519-sha256` as OpenSSH does; otherwise it is silently omitted from the proposal.
 +
+The experimental standalone ML-KEM methods from https://datatracker.ietf.org/doc/html/draft-harrison-sshm-mlkem-03[draft-harrison-sshm-mlkem-03]
+are opt-in. To enable one, check the factory's `isSupported()` method before adding it to your client configuration.
+Use `MLKEMKeyExchange.Factory512` for `mlkem512-sha256`, `MLKEMKeyExchange.Factory768` for `mlkem768-sha256`,
+or `MLKEMKeyExchange.Factory1024` for `mlkem1024-sha384`.
+Revision -03 specifies an SSH string for the shared secret. Earlier revisions also described an `mpint` encoding under the same
+algorithm names, so SSHJ requires peers that use the SSH string encoding.
++
 SSHJ also supports the following extended (non official) key exchange algorithms:
 `diffie-hellman-group14-sha256@ssh.com`, `diffie-hellman-group15-sha256`, `diffie-hellman-group15-sha256@ssh.com`, `diffie-hellman-group15-sha384@ssh.com`,
 `diffie-hellman-group16-sha256`, `diffie-hellman-group16-sha384@ssh.com`, `diffie-hellman-group16-sha512@ssh.com`, `diffie-hellman-group18-sha512@ssh.com`
