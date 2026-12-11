@@ -15,8 +15,8 @@
  */
 package com.hierynomus.sshj.transport.kex;
 
-import com.hierynomus.sshj.test.MLKEM;
 import com.hierynomus.sshj.test.BouncyCastle;
+import com.hierynomus.sshj.test.MLKEMX25519HybridSupport;
 import com.hierynomus.sshj.test.SNTRUP;
 import com.hierynomus.sshj.test.SshServerExtension;
 import net.schmizz.sshj.Config;
@@ -27,6 +27,7 @@ import net.schmizz.sshj.transport.kex.DHGexSHA1;
 import net.schmizz.sshj.transport.kex.DHGexSHA256;
 import net.schmizz.sshj.transport.kex.ECDHNistP;
 import net.schmizz.sshj.transport.kex.MLKEM768X25519SHA256;
+import net.schmizz.sshj.transport.kex.MLKEMNistPHybrid;
 import net.schmizz.sshj.transport.kex.SNTRUP761X25519SHA512;
 import net.schmizz.sshj.transport.random.JCERandom;
 import net.schmizz.sshj.transport.random.SingletonRandomFactory;
@@ -66,9 +67,23 @@ public class KeyExchangeTest {
                 { DHGServer.newFactory(BuiltinDHFactories.dhg17_512), DHGroups.Group17SHA512() },
                 { DHGServer.newFactory(BuiltinDHFactories.dhg18_512), DHGroups.Group18SHA512() },
         }));
-        // The Mina server implements ML-KEM with Bouncy Castle, so it needs BC as well as client support.
-        if (MLKEM.isSupported() && BouncyCastle.isPresent()) {
-            parameters.add(new Object[] { DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519), new MLKEM768X25519SHA256.Factory() });
+        // MINA's ML-KEM implementation requires Bouncy Castle, even on a JVM with native ML-KEM.
+        if (BouncyCastle.isPresent()) {
+            if (MLKEMX25519HybridSupport.isSupported() && BuiltinDHFactories.mlkem768x25519.isSupported()) {
+                parameters.add(new Object[] {
+                        DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519), new MLKEM768X25519SHA256.Factory()
+                });
+            }
+            if (MLKEMNistPHybrid.isSupported256() && BuiltinDHFactories.mlkem768nistp256.isSupported()) {
+                parameters.add(new Object[] {
+                        DHGServer.newFactory(BuiltinDHFactories.mlkem768nistp256), new MLKEMNistPHybrid.Factory256()
+                });
+            }
+            if (MLKEMNistPHybrid.isSupported384() && BuiltinDHFactories.mlkem1024nistp384.isSupported()) {
+                parameters.add(new Object[] {
+                        DHGServer.newFactory(BuiltinDHFactories.mlkem1024nistp384), new MLKEMNistPHybrid.Factory384()
+                });
+            }
         }
         // The Mina server implements sntrup761 with Bouncy Castle too, as does the client.
         if (SNTRUP.isSupported()) {
@@ -87,6 +102,7 @@ public class KeyExchangeTest {
 
             return DynamicTest.dynamicTest(serverFactory.getName() + " <-> " + clientFactory.getName(), () -> {
                 try (SshServerExtension fixture = new SshServerExtension(false)) {
+                    fixture.getServer().setPort(0);
                     for (int i = 0; i < 10; i++) {
                         logger.info("--> Attempt {}", i);
                         fixture.getServer().setKeyExchangeFactories(Collections.singletonList(serverFactory));
@@ -97,6 +113,8 @@ public class KeyExchangeTest {
 
                         SSHClient sshClient = fixture.connectClient(fixture.setupClient(config));
                         assertThat("should be connected", sshClient.isConnected());
+                        sshClient.authPassword("jeroen", "jeroen");
+                        assertThat("should authenticate over the negotiated transport", sshClient.isAuthenticated());
                         sshClient.disconnect();
                         fixture.stopClient();
                     };

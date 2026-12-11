@@ -26,9 +26,7 @@ public class MLKEM768X25519SHA256 extends HybridX25519KeyExchange {
     /** Returns whether the configured providers supply the required services. */
     public static boolean isSupported() {
         return Curve25519DH.isSupported()
-                && SecurityUtils.isAlgorithmAvailable("KeyPairGenerator", MLKEM768.KEY_ALGORITHM)
-                && SecurityUtils.isAlgorithmAvailable("KeyFactory", MLKEM768.KEY_ALGORITHM)
-                && SecurityUtils.isAlgorithmAvailable("KEM", MLKEM768.KEM_ALGORITHM)
+                && MLKEM.ParameterSet.MLKEM768.isSupported()
                 && SecurityUtils.isAlgorithmAvailable("MessageDigest", "SHA-256");
     }
 
@@ -49,6 +47,6 @@ public class MLKEM768X25519SHA256 extends HybridX25519KeyExchange {
     }
 
     public MLKEM768X25519SHA256() {
-        super(NAME, new SHA256(), new MLKEM768());
+        super(NAME, new SHA256(), new MLKEM(MLKEM.ParameterSet.MLKEM768));
     }
 }

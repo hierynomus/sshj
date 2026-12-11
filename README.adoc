@@ -79,7 +79,8 @@ SSHClient client = new SSHClient(new DefaultConfig(SecurityProfile.HARDENED));
   Use it only for old servers or devices that support nothing better. Before 0.50.0 this was what `DefaultConfig` offered.
 `DEFAULT`::
   Modern algorithms that current servers support, close to the OpenSSH client defaults: `mlkem768x25519-sha256` and
-  `sntrup761x25519-sha512` when available, Curve25519, ECDH and SHA-2 Diffie-Hellman key exchange; `ssh-mldsa-*` keys when
+  `sntrup761x25519-sha512` when available, followed by the RFC 10042 NIST curve hybrids, Curve25519, ECDH and SHA-2
+  Diffie-Hellman key exchange; `ssh-mldsa-*` keys when
   available, Ed25519, ECDSA and `rsa-sha2-*` keys; ChaCha20-Poly1305, AES-GCM and AES-CTR; HMAC-SHA2.
 `HARDENED`::
   For servers known to be current: `mlkem768x25519-sha256` and `sntrup761x25519-sha512` when available, Curve25519 and the
@@ -105,14 +106,15 @@ key exchange::
   `diffie-hellman-group14-sha256`, `diffie-hellman-group15-sha512`, `diffie-hellman-group16-sha512`, `diffie-hellman-group17-sha512`, `diffie-hellman-group18-sha512`
   `diffie-hellman-group-exchange-sha1`, `diffie-hellman-group-exchange-sha256`,
   `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521`, `curve25519-sha256`, `curve25519-sha256@libssh.org`,
-  `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com`
+  `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com`,
+  `mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384`
 +
-`mlkem768x25519-sha256` is the post-quantum hybrid key exchange from https://datatracker.ietf.org/doc/draft-kampanakis-curdle-ssh-pq-ke[draft-kampanakis-curdle-ssh-pq-ke],
-combining X25519 with ML-KEM-768 (NIST FIPS 203) as implemented by OpenSSH 9.9+. It is only offered when a working ML-KEM-768
-implementation is reachable at runtime: a JCA provider for ML-KEM-768 plus either the Java 21+ `javax.crypto.KEM` API with a
-registered `ML-KEM` KEM service, or Bouncy Castle PQC (`org.bouncycastle.pqc.crypto.mlkem`) on the classpath. When available it is
-preferred over all other key exchange algorithms, otherwise it is silently omitted from the proposal
-(except with the `POST_QUANTUM` profile, which then refuses to be created).
+https://www.rfc-editor.org/rfc/rfc10042.html[RFC 10042] defines `mlkem768x25519-sha256`,
+`mlkem768nistp256-sha256`, and `mlkem1024nistp384-sha384`. They combine ML-KEM with X25519, NIST P-256,
+and NIST P-384 respectively. SSHJ offers the X25519 hybrid across all profiles when the required
+cryptographic services are available. `DEFAULT` and `LEGACY` also offer the NIST hybrids after both
+sntrup761 names. ML-KEM needs a JCA provider for key generation and either a `javax.crypto.KEM`
+provider for ML-KEM or Bouncy Castle on the classpath.
 +
 `sntrup761x25519-sha512` is the post-quantum hybrid key exchange of https://www.rfc-editor.org/rfc/rfc9941[RFC 9941], combining
 X25519 with Streamlined NTRU Prime sntrup761. OpenSSH 8.5 to 9.8 know it only as `sntrup761x25519-sha512@openssh.com`, so SSHJ
