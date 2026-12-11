@@ -20,36 +20,46 @@ import com.hierynomus.sshj.test.MLKEM;
 import com.hierynomus.sshj.key.KeyAlgorithm;
 import net.schmizz.sshj.Config;
 import net.schmizz.sshj.common.Buffer;
+import net.schmizz.sshj.common.DisconnectReason;
 import net.schmizz.sshj.common.KeyType;
 import net.schmizz.sshj.common.Message;
+import net.schmizz.sshj.common.SecurityUtils;
 import net.schmizz.sshj.common.SSHPacket;
 import net.schmizz.sshj.common.SshjKEM;
 import net.schmizz.sshj.signature.Signature;
 import net.schmizz.sshj.transport.Transport;
+import net.schmizz.sshj.transport.TransportException;
 import net.schmizz.sshj.transport.digest.SHA256;
 import net.schmizz.sshj.transport.random.JCERandom;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
+import javax.crypto.KeyAgreement;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PublicKey;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Targeted wire-format assertions for {@link MLKEM768X25519SHA256} that don't depend on
  * a peer SSH implementation. These verify the byte layout mandated by
- * {@code draft-kampanakis-curdle-ssh-pq-ke-05}, in particular invariants that an
+ * RFC 10042, in particular invariants that an
  * interop test against a peer with the same bug would fail to catch.
  */
 @DisabledIf(value = MLKEM.UNSUPPORTED, disabledReason = MLKEM.REASON)
@@ -82,7 +92,7 @@ public class MLKEM768X25519SHA256WireFormatTest {
     }
 
     /**
-     * Per draft-kampanakis section 2.4: {@code K = HASH(K_PQ || K_CL)}, with the PQ secret
+     * Per RFC 10042 section 2.4: {@code K = HASH(K_PQ || K_CL)}, with the PQ secret
      * first. Reversing the order changes K and silently breaks interop. We control both
      * halves by playing the server.
      */
@@ -111,10 +121,10 @@ public class MLKEM768X25519SHA256WireFormatTest {
     }
 
     /**
-     * Per draft-kampanakis section 2.5: K is encoded as an SSH {@code string} (length-prefixed
+     * Per RFC 10042 section 2.5: K is encoded as an SSH {@code string} (length-prefixed
      * fixed byte array) — NOT as an {@code mpint}. The discriminator: when K's high bit is
      * set, {@code mpint} would prepend a 0x00 sign byte, expanding the length to 33; the
-     * draft mandates exactly 32 bytes with no padding.
+     * RFC specifies exactly 32 bytes with no padding.
      *
      * <p>We force the high-bit case by retrying until SHA-256 returns a value whose first
      * byte has the high bit set; with random K_PQ/K_CL inputs each attempt has ≈50%
@@ -157,7 +167,7 @@ public class MLKEM768X25519SHA256WireFormatTest {
     }
 
     /**
-     * For every other KEX in sshj K is a number and callers reasonably assume
+     * For classical KEX in SSHJ, K is a number and callers reasonably assume
      * {@code new Buffer.PlainBuffer().putMPInt(kex.getK())} reproduces the exact bytes
      * that went into the exchange hash H. For the hybrid PQ KEX that assumption is wrong:
      * K is a fixed-length string and is encoded via {@link KeyExchange#putSharedSecret}.
@@ -170,6 +180,23 @@ public class MLKEM768X25519SHA256WireFormatTest {
                 () -> exchange.kex.getK());
         assertTrue(ex.getMessage() != null && ex.getMessage().contains("putSharedSecret"),
                 "error message should steer callers toward putSharedSecret(...) but was: " + ex.getMessage());
+    }
+
+    @Test
+    public void providerRejectionReportsKeyExchangeFailed() throws Exception {
+        final IllegalStateException rejection = new IllegalStateException("Provider rejected agreement");
+        final KeyAgreement agreement = mock(KeyAgreement.class);
+        when(agreement.doPhase(any(PublicKey.class), eq(true))).thenThrow(rejection);
+
+        final MLKEM768X25519SHA256 client;
+        try (MockedStatic<SecurityUtils> securityUtils = mockStatic(SecurityUtils.class, CALLS_REAL_METHODS)) {
+            securityUtils.when(() -> SecurityUtils.getKeyAgreement("X25519")).thenReturn(agreement);
+            client = new MLKEM768X25519SHA256();
+        }
+
+        final TransportException failure = assertThrows(TransportException.class, () -> runFullExchange(client));
+        assertEquals(DisconnectReason.KEY_EXCHANGE_FAILED, failure.getDisconnectReason());
+        assertSame(rejection, failure.getCause());
     }
 
     /**
@@ -196,6 +223,10 @@ public class MLKEM768X25519SHA256WireFormatTest {
      * that the client must combine, plus the final {@code K} computed by the client.
      */
     private ServerExchange runFullExchange() throws Exception {
+        return runFullExchange(new MLKEM768X25519SHA256());
+    }
+
+    private ServerExchange runFullExchange(final MLKEM768X25519SHA256 kex) throws Exception {
         // --- Set up a real Ed25519 host key for the signature step ---
         final KeyPairGenerator hostKpg = KeyPairGenerator.getInstance("Ed25519");
         final KeyPair hostKeyPair = hostKpg.generateKeyPair();
@@ -215,7 +246,6 @@ public class MLKEM768X25519SHA256WireFormatTest {
         when(signature.verify(any(byte[].class))).thenReturn(true);
 
         // --- Drive init() and capture the packet the client emitted ---
-        final MLKEM768X25519SHA256 kex = new MLKEM768X25519SHA256();
         kex.init(trans, "SSH-2.0-server", "SSH-2.0-client", new byte[]{1}, new byte[]{2});
         final ArgumentCaptor<SSHPacket> packetCaptor = ArgumentCaptor.forClass(SSHPacket.class);
         verify(trans).write(packetCaptor.capture());
@@ -235,8 +265,7 @@ public class MLKEM768X25519SHA256WireFormatTest {
 
         final Curve25519DH serverDh = new Curve25519DH();
         serverDh.init(null, new JCERandom.Factory());
-        serverDh.computeK(cPk1);
-        final byte[] kCl = serverDh.getSharedSecretBytes();
+        final byte[] kCl = serverDh.computeSharedSecret(cPk1);
         final byte[] sPk1 = serverDh.getE();
 
         final byte[] sReply = new byte[MLKEM768.CIPHERTEXT_LENGTH + Curve25519DH.KEY_LENGTH];

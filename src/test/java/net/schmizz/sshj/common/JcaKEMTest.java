@@ -31,8 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Exercises {@link JcaKEM} directly. {@code JcaKEM} accesses the JDK&nbsp;21+
- * {@code javax.crypto.KEM} API via reflection, so we want to verify that:
+ * Exercises {@link JcaKEM} and its reflective access to the runtime's
+ * {@code javax.crypto.KEM} API.
  *
  * <ul>
  *   <li>{@link JcaKEM#isApiAvailable()} agrees with the actual presence of the API
@@ -46,9 +46,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *       wrapper.</li>
  * </ul>
  *
- * <p>All tests are gated on {@link JcaKEM#isApiAvailable()} so they skip cleanly
- * on Java&nbsp;&lt;&nbsp;21 (the existing {@code BouncyCastleKEMTest} covers the
- * fallback path on older runtimes).</p>
+ * <p>The availability test runs on every runtime. Tests that invoke the KEM
+ * API require it at runtime, and ML-KEM operations also require a provider
+ * that offers ML-KEM. {@code BouncyCastleKEMTest} covers the lightweight fallback.</p>
  */
 public class JcaKEMTest {
 
@@ -147,7 +147,7 @@ public class JcaKEMTest {
     }
 
     private static KeyPair generateMlKem768KeyPair() throws Exception {
-        // Resolved through the configured provider chain: the JDK (24+) or Bouncy Castle when present.
+        // The configured provider chain selects a provider with ML-KEM key generation.
         return SecurityUtils.getKeyPairGenerator("ML-KEM-768").generateKeyPair();
     }
 
