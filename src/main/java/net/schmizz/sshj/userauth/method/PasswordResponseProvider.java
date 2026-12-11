@@ -72,6 +72,13 @@ public class PasswordResponseProvider
     }
 
     @Override
+    public void showInstruction(String name, String instruction) {
+        if (!name.isEmpty() || !instruction.isEmpty()) {
+            log.info("Challenge without prompts - name=`{}`; instruction=`{}`", name, instruction);
+        }
+    }
+
+    @Override
     public boolean shouldRetry() {
         return pwdf.shouldRetry(resource);
     }

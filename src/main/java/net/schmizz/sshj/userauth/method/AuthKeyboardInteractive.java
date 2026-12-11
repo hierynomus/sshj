@@ -67,13 +67,18 @@ public class AuthKeyboardInteractive
         } else {
             final CharArrWrap[] userReplies;
             try {
-                provider.init(makeAccountResource(), buf.readString(), buf.readString());
+                final String name = buf.readString();
+                final String instruction = buf.readString();
+                provider.init(makeAccountResource(), name, instruction);
                 buf.readString(); // lang-tag
                 final int numPrompts = buf.readUInt32AsInt();
                 // The server sets the count; every prompt takes at least a string length and a boolean, so a count
                 // the packet cannot hold must not size an allocation.
                 if (numPrompts < 0 || numPrompts > buf.available() / 5) {
                     throw new UserAuthException("Bad number of keyboard-interactive prompts: " + numPrompts);
+                }
+                if (numPrompts == 0) {
+                    provider.showInstruction(name, instruction);
                 }
                 userReplies = new CharArrWrap[numPrompts];
                 for (int i = 0; i < numPrompts; i++) {
