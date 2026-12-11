@@ -34,10 +34,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Queue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -131,6 +133,9 @@ public final class TransportImpl
     private Message msg;
 
     private final ReentrantLock writeLock = new ReentrantLock();
+
+    /** Packets written during a key exchange, to send once it completes. Guarded by {@link #writeLock}. */
+    private final Queue<SSHPacket> pendingPackets = new ArrayDeque<>();
 
     public TransportImpl(Config config) {
         this.config = config;
@@ -452,29 +457,52 @@ public final class TransportImpl
         writeLock.lock();
         try {
 
+            if (!kexer.isKexOngoing() && encoder.isSequenceNumberAtMax()) // We get here every 2**32th packet
+                kexer.startKex(false);
+
             if (kexer.isKexOngoing()) {
                 // Only transport layer packets (1 to 49) allowed except SERVICE_REQUEST and IGNORE
                 final Message m = Message.fromByte(payload.array()[payload.rpos()]);
                 if (!m.in(1, 49) || m == Message.SERVICE_REQUEST || m == Message.IGNORE) {
                     assert m != Message.KEXINIT;
-                    kexer.waitForDone();
+                    // Queue rather than wait for the key exchange: the caller may hold a lock that the transport
+                    // reader needs before it can complete it (#1090). Copy, as the caller may reuse the packet.
+                    pendingPackets.add(new SSHPacket(payload));
+                    return -1;
                 }
-            } else if (encoder.isSequenceNumberAtMax()) // We get here every 2**32th packet
-                kexer.startKex(true);
-
-            final long seq = encoder.encode(payload);
-            try {
-                connInfo.out.write(payload.array(), payload.rpos(), payload.available());
-                connInfo.out.flush();
-            } catch (IOException ioe) {
-                throw new TransportException(ioe);
             }
 
-            return seq;
+            return send(payload);
 
         } finally {
             writeLock.unlock();
         }
+    }
+
+    /**
+     * Sends the packets {@link #write queued} during a key exchange. Called by {@link KeyExchanger} once it completes,
+     * while holding the write lock, so that they go out before any packet written after it.
+     */
+    void sendPendingPackets()
+            throws TransportException {
+        final List<SSHPacket> pending = new ArrayList<>(pendingPackets);
+        pendingPackets.clear();
+        for (SSHPacket payload : pending) {
+            // Through write(), which queues the rest again if this starts a new key exchange
+            write(payload);
+        }
+    }
+
+    private long send(SSHPacket payload)
+            throws TransportException {
+        final long seq = encoder.encode(payload);
+        try {
+            connInfo.out.write(payload.array(), payload.rpos(), payload.available());
+            connInfo.out.flush();
+        } catch (IOException ioe) {
+            throw new TransportException(ioe);
+        }
+        return seq;
     }
 
     private void sendDisconnect(DisconnectReason reason, String message) {
