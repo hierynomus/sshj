@@ -23,11 +23,11 @@ import net.schmizz.sshj.transport.digest.SHA512;
  * sntrup761, as defined in RFC&nbsp;9941 under the name {@code sntrup761x25519-sha512} and implemented by
  * OpenSSH&nbsp;8.5+ under {@code sntrup761x25519-sha512@openssh.com}. Both names denote the same key exchange.
  *
- * <p>The wire protocol is that of {@link AbstractHybridX25519}, where {@code C_PK2} / {@code S_CT2} are the
+ * <p>The wire protocol is that of {@link HybridX25519KeyExchange}, where {@code C_PK2} / {@code S_CT2} are the
  * sntrup761 client public key ({@value SNTRUP761#PUBLIC_KEY_LENGTH} bytes) and server ciphertext
  * ({@value SNTRUP761#CIPHERTEXT_LENGTH} bytes) respectively, and {@code K = SHA-512(K_PQ || K_CL)}.</p>
  */
-public class SNTRUP761X25519SHA512 extends AbstractHybridX25519 {
+public class SNTRUP761X25519SHA512 extends HybridX25519KeyExchange {
 
     /**
      * Whether this hybrid key exchange can be used at runtime. sntrup761 is only implemented by Bouncy Castle, so
@@ -71,10 +71,14 @@ public class SNTRUP761X25519SHA512 extends AbstractHybridX25519 {
         if (!isSupported()) {
             throw new IllegalStateException(name + " is not supported on this runtime: requires sntrup761, X25519 and SHA-512");
         }
-        return new SNTRUP761X25519SHA512();
+        return new SNTRUP761X25519SHA512(name);
     }
 
     public SNTRUP761X25519SHA512() {
-        super(new SHA512(), new SNTRUP761());
+        this("sntrup761x25519-sha512");
+    }
+
+    private SNTRUP761X25519SHA512(String name) {
+        super(name, new SHA512(), new SNTRUP761());
     }
 }

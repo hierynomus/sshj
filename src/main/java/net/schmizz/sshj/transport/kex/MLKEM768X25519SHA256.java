@@ -19,7 +19,7 @@ import net.schmizz.sshj.common.SecurityUtils;
 import net.schmizz.sshj.transport.digest.SHA256;
 
 /** The RFC 10042 ML-KEM-768 and X25519 hybrid key exchange. */
-public class MLKEM768X25519SHA256 extends AbstractHybridX25519 {
+public class MLKEM768X25519SHA256 extends HybridX25519KeyExchange {
 
     private static final String NAME = "mlkem768x25519-sha256";
 
@@ -49,6 +49,6 @@ public class MLKEM768X25519SHA256 extends AbstractHybridX25519 {
     }
 
     public MLKEM768X25519SHA256() {
-        super(new SHA256(), new MLKEM768());
+        super(NAME, new SHA256(), new MLKEM768());
     }
 }
