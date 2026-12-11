@@ -17,7 +17,9 @@ package net.schmizz.sshj.connection.channel;
 
 import net.schmizz.sshj.Config;
 import net.schmizz.sshj.common.LoggerFactory;
+import net.schmizz.sshj.common.Message;
 import net.schmizz.sshj.common.SSHException;
+import net.schmizz.sshj.common.SSHPacket;
 import net.schmizz.sshj.transport.Transport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +40,7 @@ public class ChannelInputStreamTest {
     private ScheduledExecutorService scheduler;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         Config config = mock(Config.class);
         when(config.getMaxCircularBufferSize()).thenReturn(16 * 1024 * 1024);
 
@@ -49,6 +51,8 @@ public class ChannelInputStreamTest {
         when(chan.getLoggerFactory()).thenReturn(LoggerFactory.DEFAULT);
         when(chan.getLocalMaxPacketSize()).thenReturn(32768);
         when(chan.getAutoExpand()).thenReturn(false);
+        when(chan.isOpen()).thenReturn(true);
+        when(chan.whileOpen(any())).thenCallRealMethod();
 
         win = new Window.Local(2097152, 32768, LoggerFactory.DEFAULT);
         scheduler = Executors.newSingleThreadScheduledExecutor();
@@ -101,12 +105,55 @@ public class ChannelInputStreamTest {
         assertEquals(-1, stream.read(new byte[8], 0, 8));
     }
 
+    /** Window adjusts are sent once the window is consumed down to the threshold. */
+    @Test
+    void windowAdjustIsSentWhileOpen() throws Exception {
+        Transport trans = newTransport();
+        ChannelInputStream stream = new ChannelInputStream(chan, trans, win, 0);
+        byte[] packet = consumeWindowToThreshold(stream);
+
+        assertEquals(packet.length, stream.read(new byte[packet.length], 0, packet.length));
+
+        verify(trans).write(argThat(p -> p.array()[p.rpos()] == Message.CHANNEL_WINDOW_ADJUST.toByte()));
+    }
+
+    /**
+     * When the server closes the channel, the transport reader marks this stream EOF and sends our CHANNEL_CLOSE, but
+     * data already received can still be read. Reading it must not send a window adjust: following our CHANNEL_CLOSE,
+     * it can refer to a channel the server already freed.
+     */
+    @Test
+    void windowAdjustIsNotSentOnceChannelIsClosed() throws Exception {
+        Transport trans = newTransport();
+        ChannelInputStream stream = new ChannelInputStream(chan, trans, win, 0);
+        byte[] packet = consumeWindowToThreshold(stream);
+        stream.eof();
+        when(chan.isOpen()).thenReturn(false);
+
+        assertEquals(packet.length, stream.read(new byte[packet.length], 0, packet.length));
+
+        verify(trans, never()).write(any(SSHPacket.class));
+    }
+
+    /** Receives data until the local window is down to its threshold, so the next read sends a window adjust. */
+    private static byte[] consumeWindowToThreshold(ChannelInputStream stream) throws SSHException {
+        byte[] packet = new byte[32768];
+        for (int i = 0; i < 48; i++) {
+            stream.receive(packet, 0, packet.length);
+        }
+        return packet;
+    }
+
     private ChannelInputStream newStream(int timeoutMs) {
+        return new ChannelInputStream(chan, newTransport(), win, timeoutMs);
+    }
+
+    private static Transport newTransport() {
         Config config = mock(Config.class);
         when(config.getMaxCircularBufferSize()).thenReturn(16 * 1024 * 1024);
         Transport trans = mock(Transport.class);
         when(trans.getConfig()).thenReturn(config);
-        return new ChannelInputStream(chan, trans, win, timeoutMs);
+        return trans;
     }
 
     @FunctionalInterface
