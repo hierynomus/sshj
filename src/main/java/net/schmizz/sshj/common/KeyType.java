@@ -264,6 +264,24 @@ public enum KeyType {
         }
     },
 
+    /** Composite of ML-DSA-44 and Ed25519 (draft-ietf-sshm-composite-sigs) */
+    MLDSA44_ED25519("ssh-mldsa44-ed25519") {
+        @Override
+        public PublicKey readPubKeyFromBuffer(Buffer<?> buf) throws GeneralSecurityException {
+            return MLDSA44Ed25519.readPublicKey(buf);
+        }
+
+        @Override
+        protected void writePubKeyContentsIntoBuffer(PublicKey key, Buffer<?> buf) {
+            MLDSA44Ed25519.writePublicKey(key, buf);
+        }
+
+        @Override
+        protected boolean isMyType(Key key) {
+            return MLDSA44Ed25519.JCA_NAME.equalsIgnoreCase(key.getAlgorithm());
+        }
+    },
+
     /** OpenSSH FIDO/U2F security key backed by ECDSA NIST P-256 */
     SK_ECDSA("sk-ecdsa-sha2-nistp256@openssh.com") {
         @Override
