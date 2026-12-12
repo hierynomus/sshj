@@ -219,13 +219,12 @@ class MLDSA44Ed25519Test {
         byte[] wrongAlgorithm = packet.clone();
         wrongAlgorithm[4] ^= 1;
         assertThrows(SSHRuntimeException.class, () -> verifiesPacket(key, wrongAlgorithm));
-        // The two signatures with one byte less, and with one byte more: the provider splits them at fixed positions
-        // and refuses anything but 2420 + 64 bytes.
         Buffer.PlainBuffer buf = new Buffer.PlainBuffer(packet);
         buf.readString();
         byte[] sig = buf.readBytes();
-        for (int length : new int[]{sig.length - 1, sig.length + 1}) {
-            assertFalse(verifies(key, Arrays.copyOf(sig, length)));
+        // Bouncy Castle can throw when the blob is shorter than the 2420-byte ML-DSA-44 signature.
+        for (int length : new int[]{0, 2419, 2420, sig.length - 1, sig.length + 1}) {
+            assertFalse(verifies(key, Arrays.copyOf(sig, length)), "Signature length " + length);
         }
     }
 

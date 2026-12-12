@@ -24,6 +24,8 @@ import net.schmizz.sshj.signature.Signature;
 import java.security.SignatureException;
 
 public final class SignatureMLDSA44Ed25519 extends AbstractSignature {
+    private static final int SIGNATURE_LENGTH = 2420 + 64; // ML-DSA-44 followed by Ed25519
+
     public static final class Factory implements net.schmizz.sshj.common.Factory.Named<Signature> {
         @Override
         public String getName() {
@@ -47,8 +49,12 @@ public final class SignatureMLDSA44Ed25519 extends AbstractSignature {
 
     @Override
     public boolean verify(byte[] sig) {
+        final byte[] blob = extractSig(sig, getSignatureName());
+        if (blob.length != SIGNATURE_LENGTH) {
+            return false;
+        }
         try {
-            return signature.verify(extractSig(sig, getSignatureName()));
+            return signature.verify(blob);
         } catch (SignatureException e) {
             throw new SSHRuntimeException(e);
         }
