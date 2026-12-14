@@ -55,7 +55,8 @@ public class DefaultConfig
     /**
      * A config with the algorithms of {@code securityProfile}.
      *
-     * @throws IllegalStateException for {@link SecurityProfile#POST_QUANTUM} when the runtime has no ML-KEM or no ML-DSA support
+     * @throws IllegalStateException for {@link SecurityProfile#POST_QUANTUM} when the runtime supports neither ML-KEM
+     *                               nor sntrup761, or has no ML-DSA support
      */
     public DefaultConfig(SecurityProfile securityProfile) {
         this.securityProfile = Objects.requireNonNull(securityProfile, "securityProfile");

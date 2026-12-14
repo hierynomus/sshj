@@ -34,6 +34,7 @@ import net.schmizz.sshj.transport.kex.DHGexSHA256;
 import net.schmizz.sshj.transport.kex.ECDHNistP;
 import net.schmizz.sshj.transport.kex.KeyExchange;
 import net.schmizz.sshj.transport.kex.MLKEM768X25519SHA256;
+import net.schmizz.sshj.transport.kex.SNTRUP761X25519SHA512;
 import net.schmizz.sshj.transport.mac.MAC;
 import org.slf4j.Logger;
 
@@ -60,7 +61,7 @@ public enum SecurityProfile {
     LEGACY {
         @Override
         public List<Factory.Named<KeyExchange>> getKeyExchangeFactories() {
-            return withOptionalMlKem(
+            return withOptionalPostQuantum(
                     new Curve25519SHA256.Factory(),
                     new Curve25519SHA256.FactoryLibSsh(),
                     new DHGexSHA256.Factory(),
@@ -166,7 +167,7 @@ public enum SecurityProfile {
     DEFAULT {
         @Override
         public List<Factory.Named<KeyExchange>> getKeyExchangeFactories() {
-            return withOptionalMlKem(
+            return withOptionalPostQuantum(
                     new Curve25519SHA256.Factory(),
                     new Curve25519SHA256.FactoryLibSsh(),
                     new ECDHNistP.Factory256(),
@@ -207,7 +208,7 @@ public enum SecurityProfile {
     HARDENED {
         @Override
         public List<Factory.Named<KeyExchange>> getKeyExchangeFactories() {
-            return withOptionalMlKem(
+            return withOptionalPostQuantum(
                     new Curve25519SHA256.Factory(),
                     new Curve25519SHA256.FactoryLibSsh(),
                     DHGroups.Group18SHA512(),
@@ -217,12 +218,13 @@ public enum SecurityProfile {
 
     /**
      * {@link #HARDENED}, but with only post-quantum algorithms where a classical one could be broken by a future
-     * quantum computer: the hybrid key exchange {@code mlkem768x25519-sha256}, and the ML-DSA host and user key
-     * algorithms {@code ssh-mldsa-65}, {@code ssh-mldsa-87} and {@code ssh-mldsa-44}. A connection never falls back to
-     * a classical key exchange or host key, so the server needs an ML-DSA host key, and public key authentication needs
-     * an ML-DSA key. Needs ML-KEM and ML-DSA support in the runtime (Bouncy Castle, or a recent JDK);
-     * {@link #getKeyExchangeFactories()} and {@link #getKeyAlgorithms()}, and so creating a config with this profile,
-     * fail when it is missing.
+     * quantum computer: the hybrid key exchanges {@code mlkem768x25519-sha256} and {@code sntrup761x25519-sha512},
+     * and the ML-DSA host and user key algorithms {@code ssh-mldsa-65}, {@code ssh-mldsa-87} and {@code ssh-mldsa-44}.
+     * A connection never falls back to a classical key exchange or host key, so the server needs an ML-DSA host key,
+     * and public key authentication needs an ML-DSA key. Each hybrid key exchange is offered when the runtime supports
+     * it, and at least one is needed: ML-KEM (Bouncy Castle, or a recent JDK) or sntrup761 (Bouncy Castle). It also
+     * needs ML-DSA support (Bouncy Castle, or a recent JDK). {@link #getKeyExchangeFactories()} and
+     * {@link #getKeyAlgorithms()}, and so creating a config with this profile, fail when they are missing.
      */
     POST_QUANTUM {
         @Override
@@ -238,19 +240,21 @@ public enum SecurityProfile {
 
         @Override
         public List<Factory.Named<KeyExchange>> getKeyExchangeFactories() {
-            if (!MLKEM768X25519SHA256.isSupported()) {
-                throw new IllegalStateException("The POST_QUANTUM security profile needs the mlkem768x25519-sha256 key "
-                        + "exchange, which this runtime does not support: it requires a JCA provider for ML-KEM-768 "
-                        + "plus either Java 21+ (javax.crypto.KEM) or Bouncy Castle PQC on the classpath");
+            if (!MLKEM768X25519SHA256.isSupported() && !SNTRUP761X25519SHA512.isSupported()) {
+                throw new IllegalStateException("The POST_QUANTUM security profile needs the mlkem768x25519-sha256 "
+                        + "or the sntrup761x25519-sha512 key exchange, which this runtime does not support: "
+                        + "mlkem768x25519-sha256 requires a JCA provider for ML-KEM-768 plus either Java 21+ "
+                        + "(javax.crypto.KEM) or Bouncy Castle PQC on the classpath, and sntrup761x25519-sha512 "
+                        + "requires Bouncy Castle on the classpath");
             }
-            return withOptionalMlKem();
+            return withOptionalPostQuantum();
         }
     };
 
     /**
      * The key exchanges of this profile, most preferred first, ending with the {@code ext-info-c} marker (RFC 8308).
      *
-     * @throws IllegalStateException for {@link #POST_QUANTUM} when the runtime has no ML-KEM support
+     * @throws IllegalStateException for {@link #POST_QUANTUM} when the runtime supports neither ML-KEM nor sntrup761
      */
     public abstract List<Factory.Named<KeyExchange>> getKeyExchangeFactories();
 
@@ -285,7 +289,8 @@ public enum SecurityProfile {
      * Sets the key exchanges, key algorithms, ciphers and MACs of {@code config} to those of this profile, leaving
      * out ciphers the runtime cannot provide. Everything else in the config is left as it is.
      *
-     * @throws IllegalStateException for {@link #POST_QUANTUM} when the runtime has no ML-KEM or no ML-DSA support
+     * @throws IllegalStateException for {@link #POST_QUANTUM} when the runtime supports neither ML-KEM nor sntrup761,
+     *                               or has no ML-DSA support
      */
     public void init(ConfigImpl config) {
         config.setKeyExchangeFactories(getKeyExchangeFactories());
@@ -314,14 +319,19 @@ public enum SecurityProfile {
     }
 
     /**
-     * The hybrid post-quantum key exchange when the runtime supports it, then {@code classical}, then the
-     * {@code ext-info-c} marker that asks the server for SSH_MSG_EXT_INFO (RFC 8308).
+     * The hybrid post-quantum key exchanges the runtime supports, in the order OpenSSH prefers them
+     * ({@code mlkem768x25519-sha256}, then {@code sntrup761x25519-sha512} under both its names), then
+     * {@code classical}, then the {@code ext-info-c} marker that asks the server for SSH_MSG_EXT_INFO (RFC 8308).
      */
     @SafeVarargs
-    private static List<Factory.Named<KeyExchange>> withOptionalMlKem(Factory.Named<KeyExchange>... classical) {
+    private static List<Factory.Named<KeyExchange>> withOptionalPostQuantum(Factory.Named<KeyExchange>... classical) {
         final List<Factory.Named<KeyExchange>> factories = new ArrayList<>();
         if (MLKEM768X25519SHA256.isSupported()) {
             factories.add(new MLKEM768X25519SHA256.Factory());
+        }
+        if (SNTRUP761X25519SHA512.isSupported()) {
+            factories.add(new SNTRUP761X25519SHA512.Factory());
+            factories.add(new SNTRUP761X25519SHA512.FactoryOpenSsh());
         }
         factories.addAll(Arrays.asList(classical));
         factories.add(new ExtInfoClientFactory());

@@ -17,6 +17,7 @@ package com.hierynomus.sshj.transport.kex;
 
 import com.hierynomus.sshj.test.MLKEM;
 import com.hierynomus.sshj.test.BouncyCastle;
+import com.hierynomus.sshj.test.SNTRUP;
 import com.hierynomus.sshj.test.SshServerExtension;
 import net.schmizz.sshj.Config;
 import net.schmizz.sshj.DefaultConfig;
@@ -26,6 +27,7 @@ import net.schmizz.sshj.transport.kex.DHGexSHA1;
 import net.schmizz.sshj.transport.kex.DHGexSHA256;
 import net.schmizz.sshj.transport.kex.ECDHNistP;
 import net.schmizz.sshj.transport.kex.MLKEM768X25519SHA256;
+import net.schmizz.sshj.transport.kex.SNTRUP761X25519SHA512;
 import net.schmizz.sshj.transport.random.JCERandom;
 import net.schmizz.sshj.transport.random.SingletonRandomFactory;
 import org.apache.sshd.common.kex.BuiltinDHFactories;
@@ -67,6 +69,11 @@ public class KeyExchangeTest {
         // The Mina server implements ML-KEM with Bouncy Castle, so it needs BC as well as client support.
         if (MLKEM.isSupported() && BouncyCastle.isPresent()) {
             parameters.add(new Object[] { DHGServer.newFactory(BuiltinDHFactories.mlkem768x25519), new MLKEM768X25519SHA256.Factory() });
+        }
+        // The Mina server implements sntrup761 with Bouncy Castle too, as does the client.
+        if (SNTRUP.isSupported()) {
+            parameters.add(new Object[] { DHGServer.newFactory(BuiltinDHFactories.sntrup761x25519), new SNTRUP761X25519SHA512.Factory() });
+            parameters.add(new Object[] { DHGServer.newFactory(BuiltinDHFactories.sntrup761x25519_openssh), new SNTRUP761X25519SHA512.FactoryOpenSsh() });
         }
         return parameters;
     }

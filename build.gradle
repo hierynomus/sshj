@@ -139,6 +139,11 @@ testing {
     }
 
     test {
+      dependencies {
+        // Runs sample tests to test the @ConcurrentTest extension itself
+        implementation "org.junit.platform:junit-platform-testkit"
+      }
+
       sources {
         groovy {
           srcDirs = ['src/test/groovy']
