@@ -273,15 +273,17 @@ class MLDSA44Ed25519Test {
                 put("Alg.Alias.Signature.2.16.840.1.114027.80.9.1.2", MLDSA44Ed25519.JCA_NAME);
             }
         };
+        // Both go in at the place of the registered one, so that tests after this one find the same provider order.
+        int position = Arrays.asList(Security.getProviders()).indexOf(current) + 1;
         Security.removeProvider(current.getName());
         try {
-            Security.addProvider(older);
+            Security.insertProviderAt(older, position);
             assertFalse(MLDSA44Ed25519.isSupported());
             assertFalse(SecurityProfile.DEFAULT.getKeyAlgorithms().stream().anyMatch(a -> NAME.equals(a.getName())));
             assertThrows(Buffer.BufferException.class, () -> new Buffer.PlainBuffer(publicBlob()).readPublicKey());
         } finally {
             Security.removeProvider(older.getName());
-            Security.addProvider(current);
+            Security.insertProviderAt(current, position);
         }
         assertTrue(MLDSA44Ed25519.isSupported());
     }

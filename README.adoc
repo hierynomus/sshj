@@ -139,7 +139,7 @@ draft defines no private key format.
 `ssh-mldsa44-ed25519` is the post-quantum composite signature from
 https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs-01#section-4.1.1[draft-ietf-sshm-composite-sigs],
 combining ML-DSA-44 (NIST FIPS 204) with Ed25519, as implemented by OpenSSH 10.6+. It is only offered with a Bouncy Castle
-provider that supports composite ML-DSA (tested with 1.85 and 1.87). When available it is offered after `ssh-mldsa-*` and before
+provider that supports composite ML-DSA (1.83 or later). When available it is offered after `ssh-mldsa-*` and before
 the classical key algorithms, otherwise it is silently omitted (the `POST_QUANTUM` profile is then left with `ssh-mldsa-*`, or
 refuses to be created when those are missing too). Use `loadKeys()` to load a plain or encrypted OpenSSH user key generated with
 `ssh-keygen -t mldsa44-ed25519`.

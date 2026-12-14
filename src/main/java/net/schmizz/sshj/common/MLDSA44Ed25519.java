@@ -60,9 +60,9 @@ public final class MLDSA44Ed25519 {
         try {
             Codec.probe();
             return true;
-        } catch (Throwable t) {
-            // Bouncy Castle absent, or without the classes Codec was written against
-            // (NoClassDefFoundError / LinkageError).
+        } catch (LinkageError e) {
+            // Bouncy Castle absent, or without the classes Codec was written against (NoClassDefFoundError, or
+            // ExceptionInInitializerError from initializing Codec).
             return false;
         }
     }
