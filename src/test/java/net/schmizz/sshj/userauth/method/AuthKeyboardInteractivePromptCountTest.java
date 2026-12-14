@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -34,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -79,18 +81,19 @@ public class AuthKeyboardInteractivePromptCountTest {
         final SSHPacket response = sent.getValue();
         response.readMessageID();
         assertEquals(2, response.readUInt32AsInt());
-        verify(provider, never()).showInstruction(anyString(), anyString());
+        verify(provider, never()).showInstruction();
     }
 
     @Test
     public void showsInstructionOfRequestWithoutPrompts() throws Exception {
         method.handle(Message.USERAUTH_60, infoRequest(0));
 
-        verify(provider).init(any(), eq("name"), eq("instruction"));
-        verify(provider).showInstruction("name", "instruction");
-        verify(provider, never()).getResponse(anyString(), anyBoolean());
+        final InOrder inOrder = inOrder(provider, transport);
+        inOrder.verify(provider).init(any(), eq("name"), eq("instruction"));
+        inOrder.verify(provider).showInstruction();
         final ArgumentCaptor<SSHPacket> sent = ArgumentCaptor.forClass(SSHPacket.class);
-        verify(transport).write(sent.capture());
+        inOrder.verify(transport).write(sent.capture());
+        verify(provider, never()).getResponse(anyString(), anyBoolean());
         final SSHPacket response = sent.getValue();
         response.readMessageID();
         assertEquals(0, response.readUInt32AsInt());
@@ -98,7 +101,7 @@ public class AuthKeyboardInteractivePromptCountTest {
 
     @Test
     public void abortsWhenShowingInstructionFails() throws Exception {
-        doThrow(new UserAuthException("cancelled")).when(provider).showInstruction(anyString(), anyString());
+        doThrow(new UserAuthException("cancelled")).when(provider).showInstruction();
 
         assertThrows(UserAuthException.class, () -> method.handle(Message.USERAUTH_60, infoRequest(0)));
         verify(transport, never()).write(any());

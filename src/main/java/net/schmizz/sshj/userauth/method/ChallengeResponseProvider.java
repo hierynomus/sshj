@@ -31,19 +31,16 @@ public interface ChallengeResponseProvider {
     boolean shouldRetry();
 
     /**
-     * Called for an information request without prompts (RFC 4256 §3.3), after {@link #init} received the same name
-     * and instruction. Implementations should show them to the user, as {@link #getResponse} will not be called for
-     * this request. Servers use this for messages the user has to act on, such as a number to enter in an
-     * authenticator app; they also send it with both strings empty, which need not be shown.
+     * Called instead of {@link #getResponse} for an information request without prompts (RFC 4256 §3.3).
+     * Implementations should show the name and instruction passed to {@link #init} to the user. Servers use this for
+     * messages the user has to act on, such as a number to enter in an authenticator app; they also send it with both
+     * strings empty, which need not be shown.
      * <p>
      * The empty response is sent to the server after this method returns.
      *
-     * @param name        the name of the request, possibly empty
-     * @param instruction the instruction of the request, possibly empty
-     *
      * @throws UserAuthException to abort authentication, e.g. if the user cancels
      */
-    default void showInstruction(String name, String instruction)
+    default void showInstruction()
             throws UserAuthException {
     }
 
