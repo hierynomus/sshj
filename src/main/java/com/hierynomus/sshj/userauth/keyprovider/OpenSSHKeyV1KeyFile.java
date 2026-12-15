@@ -306,6 +306,9 @@ public class OpenSSHKeyV1KeyFile extends BaseOpenSSHKeyFile {
 
         KeyPair kp;
         switch (kt) {
+            case MLDSA44_ED25519:
+                kp = MLDSA44Ed25519.readKeyPair(keyBuffer, publicKey);
+                break;
             case ED25519:
                 keyBuffer.readBytes(); // string publickey (again...)
                 keyBuffer.readUInt32(); // length of privatekey+publickey
