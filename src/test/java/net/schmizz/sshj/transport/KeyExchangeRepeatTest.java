@@ -18,7 +18,9 @@ package net.schmizz.sshj.transport;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigInteger;
@@ -95,6 +97,19 @@ public class KeyExchangeRepeatTest {
 
         // Key exchange after authentication succeeds too.
         performAndCheckKeyExchange();
+    }
+
+    @Test
+    public void sendPendingPacketsOnceKeyExchangeIsDone() throws TransportException {
+        doAnswer(invocation -> {
+            // Writers must see the key exchange done, or they would queue these packets again
+            assertTrue(!keyExchanger.isKexOngoing() && keyExchanger.isKexDone());
+            return null;
+        }).when(transport).sendPendingPackets();
+
+        performAndCheckKeyExchange();
+
+        verify(transport).sendPendingPackets();
     }
 
     private void performAndCheckKeyExchange() throws TransportException {

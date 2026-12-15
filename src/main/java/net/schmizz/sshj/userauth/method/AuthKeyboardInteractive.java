@@ -75,6 +75,9 @@ public class AuthKeyboardInteractive
                 if (numPrompts < 0 || numPrompts > buf.available() / 5) {
                     throw new UserAuthException("Bad number of keyboard-interactive prompts: " + numPrompts);
                 }
+                if (numPrompts == 0) {
+                    provider.showInstruction();
+                }
                 userReplies = new CharArrWrap[numPrompts];
                 for (int i = 0; i < numPrompts; i++) {
                     final String prompt = buf.readString();

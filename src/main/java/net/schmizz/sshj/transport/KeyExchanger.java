@@ -85,8 +85,8 @@ final class KeyExchanger
         kexInitSent = new Event<TransportException>("kexinit sent", TransportException.chainer, trans.getConfig().getLoggerFactory());
 
         /*
-         * Use TransportImpl's writeLock, since TransportImpl.write() may wait on this event and the lock should
-         * be released while waiting.
+         * Use TransportImpl's writeLock, so that the packets TransportImpl.write() queued during key exchange are sent
+         * before any writer can observe it done.
          */
         this.done = new Event<TransportException>("kex done", TransportException.chainer, trans.getWriteLock(), trans.getConfig().getLoggerFactory());
     }
@@ -146,26 +146,23 @@ final class KeyExchanger
      */
     void startKex(boolean waitForDone)
             throws TransportException {
-        if (!kexOngoing.getAndSet(true)) {
-            if (isKeyExchangeAllowed()) {
-                log.debug("Initiating key exchange");
-                done.lock();
-                try {
-                    if (done.inError()) {
-                        // The transport died before this key exchange could start, e.g. the server hung up right
-                        // after its identification. Report why, instead of clearing the error and waiting for a
-                        // reply that never comes.
-                        kexOngoing.set(false);
-                        done.await();
-                    }
-                    done.clear();
-                } finally {
-                    done.unlock();
+        // Check whether it is allowed first: a packet written while kexOngoing is set gets queued until it is done
+        if (isKeyExchangeAllowed() && !kexOngoing.getAndSet(true)) {
+            log.debug("Initiating key exchange");
+            done.lock();
+            try {
+                if (done.inError()) {
+                    // The transport died before this key exchange could start, e.g. the server hung up right
+                    // after its identification. Report why, instead of clearing the error and waiting for a
+                    // reply that never comes.
+                    kexOngoing.set(false);
+                    done.await();
                 }
-                sendKexInit();
-            } else {
-                kexOngoing.set(false);
+                done.clear();
+            } finally {
+                done.unlock();
             }
+            sendKexInit();
         }
         if (waitForDone)
             waitForDone();
@@ -268,14 +265,22 @@ final class KeyExchanger
                                              + "` on port " + transport.getRemotePort());
     }
 
-    private void setKexDone() {
-        kexOngoing.set(false);
-        initialKex.set(false);
-        if (strictKex.get()) {
-            transport.getDecoder().resetSequenceNumber();
+    private void setKexDone()
+            throws TransportException {
+        done.lock();
+        try {
+            kexOngoing.set(false);
+            initialKex.set(false);
+            if (strictKex.get()) {
+                transport.getDecoder().resetSequenceNumber();
+            }
+            kexInitSent.clear();
+            done.set();
+            // Still holding the write lock, so that nothing written after the key exchange overtakes these
+            transport.sendPendingPackets();
+        } finally {
+            done.unlock();
         }
-        kexInitSent.clear();
-        done.set();
     }
 
     private void gotKexInit(SSHPacket buf)
