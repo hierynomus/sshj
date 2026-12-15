@@ -4,10 +4,17 @@
 name: Build SSHJ
 
 
+# Branches are built through their pull request, so a push to a branch with an open pull request does not build twice.
 on:
   push:
+    branches: [ master ]
   pull_request:
     branches: [ master ]
+
+# A new push to a pull request cancels its build in progress; builds of master all run to completion.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -26,6 +33,13 @@ jobs:
       with:
         distribution: 'temurin'
         java-version: ${{ matrix.java }}
+    # Caches the Gradle wrapper and dependencies, so that not every job downloads them from Maven Central, which
+    # answers parallel jobs with 429 Too Many Requests. Only builds of master save the cache; pull requests restore it.
+    # Also validates gradle-wrapper.jar against the checksums Gradle publishes.
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-provider: basic
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
     - name: Build with Gradle
@@ -44,6 +58,10 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: 17
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
       - name: Build with Gradle
