@@ -20,7 +20,8 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 
 /**
- * sshj-internal abstraction over the JDK 21+ {@code javax.crypto.KEM} API.
+ * SSHJ abstraction over the runtime's {@code javax.crypto.KEM} API and the
+ * Bouncy Castle fallback.
  *
  * <p>Obtained via {@link SecurityUtils#getKEM(String)}. Hides the reflective lookup
  * needed to compile against Java 8 source level while still using the modern KEM

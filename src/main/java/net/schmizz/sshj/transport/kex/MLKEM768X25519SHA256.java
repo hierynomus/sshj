@@ -18,39 +18,16 @@ package net.schmizz.sshj.transport.kex;
 import net.schmizz.sshj.common.SecurityUtils;
 import net.schmizz.sshj.transport.digest.SHA256;
 
-/**
- * Post-Quantum Traditional (PQ/T) hybrid SSH key exchange combining
- * {@code curve25519-sha256} with {@code ML-KEM-768}, as defined in the IETF
- * draft <em>draft-kampanakis-curdle-ssh-pq-ke</em> and implemented by
- * OpenSSH&nbsp;9.9+ under the algorithm name {@code mlkem768x25519-sha256}.
- *
- * <p>The wire protocol is that of {@link AbstractHybridX25519}, where {@code C_PK2} / {@code S_CT2} are the
- * ML-KEM-768 client public key ({@value MLKEM768#PUBLIC_KEY_LENGTH} bytes) and server ciphertext
- * ({@value MLKEM768#CIPHERTEXT_LENGTH} bytes) respectively, and {@code K = SHA-256(K_PQ || K_CL)}.</p>
- */
-public class MLKEM768X25519SHA256 extends AbstractHybridX25519 {
+/** The RFC 10042 ML-KEM-768 and X25519 hybrid key exchange. */
+public class MLKEM768X25519SHA256 extends HybridX25519KeyExchange {
 
     private static final String NAME = "mlkem768x25519-sha256";
 
-    /**
-     * Whether this hybrid key exchange can be used at runtime. Requires a JCA provider
-     * that supplies an {@code ML-KEM-768} {@link java.security.KeyPairGenerator} and
-     * {@link java.security.KeyFactory}, plus one of:
-     * <ul>
-     *   <li>the JDK&nbsp;21+ {@code javax.crypto.KEM} API together with a provider that
-     *       registers an {@code ML-KEM} KEM service, or</li>
-     *   <li>the Bouncy Castle PQC lightweight API
-     *       ({@code org.bouncycastle.pqc.crypto.mlkem}) on the classpath, which works
-     *       on any JDK.</li>
-     * </ul>
-     * When neither is reachable callers should refrain from advertising the algorithm.
-     *
-     * @return {@code true} iff a working ML-KEM-768 implementation is reachable
-     */
+    /** Returns whether the configured providers supply the required services. */
     public static boolean isSupported() {
-        return SecurityUtils.isAlgorithmAvailable("KeyPairGenerator", MLKEM768.KEY_ALGORITHM)
-                && SecurityUtils.isAlgorithmAvailable("KeyFactory", MLKEM768.KEY_ALGORITHM)
-                && SecurityUtils.isAlgorithmAvailable("KEM", MLKEM768.KEM_ALGORITHM);
+        return Curve25519DH.isSupported()
+                && MLKEM.ParameterSet.MLKEM768.isSupported()
+                && SecurityUtils.isAlgorithmAvailable("MessageDigest", "SHA-256");
     }
 
     /** Named factory for the {@code mlkem768x25519-sha256} key exchange. */
@@ -58,10 +35,7 @@ public class MLKEM768X25519SHA256 extends AbstractHybridX25519 {
         @Override
         public KeyExchange create() {
             if (!isSupported()) {
-                throw new IllegalStateException(
-                        "mlkem768x25519-sha256 is not supported on this runtime: requires a JCA "
-                                + "provider for ML-KEM-768 plus either Java 21+ (javax.crypto.KEM) "
-                                + "or Bouncy Castle PQC on the classpath");
+                throw new IllegalStateException(NAME + " is not supported on this runtime");
             }
             return new MLKEM768X25519SHA256();
         }
@@ -73,6 +47,6 @@ public class MLKEM768X25519SHA256 extends AbstractHybridX25519 {
     }
 
     public MLKEM768X25519SHA256() {
-        super(new SHA256(), new MLKEM768());
+        super(NAME, new SHA256(), new MLKEM(MLKEM.ParameterSet.MLKEM768));
     }
 }

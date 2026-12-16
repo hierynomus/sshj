@@ -47,7 +47,11 @@ public interface KeyExchange {
     /** @return the computed H parameter */
     byte[] getH();
 
-    /** @return the computed K parameter */
+    /**
+     * @return the computed K parameter for exchanges that represent it as an integer
+     * @throws UnsupportedOperationException if the exchange uses an SSH string for K
+     * @see #putSharedSecret(Buffer.PlainBuffer)
+     */
     BigInteger getK();
 
     /**
@@ -79,10 +83,9 @@ public interface KeyExchange {
      * the exchange hash and deriving session keys.
      * <p>
      * Most key exchange methods encode K as an SSH {@code mpint} (RFC 4253). PQ/T
-     * hybrid methods such as {@code mlkem768x25519-sha256} encode K as an SSH
-     * {@code string} (a fixed-length byte array) per the IETF draft
-     * {@code draft-kampanakis-curdle-ssh-pq-ke}. Implementations that use a
-     * non-default encoding override this method.
+     * hybrids defined in RFC 9941 and RFC 10042 and the standalone ML-KEM
+     * methods in draft-harrison-sshm-mlkem-03 encode K as an SSH {@code string}
+     * and override this method.
      * </p>
      */
     default void putSharedSecret(Buffer.PlainBuffer buffer) {

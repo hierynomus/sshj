@@ -18,11 +18,11 @@ package net.schmizz.sshj.transport.kex;
 import java.security.GeneralSecurityException;
 
 /**
- * The client side of the post-quantum KEM in a hybrid key exchange (see {@link AbstractHybridX25519}): one
+ * The client side of a post-quantum KEM used in SSH key exchange: one
  * ephemeral key pair per key exchange, whose raw public key goes to the server, and the decapsulation of the
  * ciphertext the server sends back.
  */
-interface HybridKEM {
+interface KeyExchangeKEM {
 
     /** Length in bytes of the raw public key sent to the server. */
     int getPublicKeyLength();

@@ -18,20 +18,19 @@ package com.hierynomus.sshj.test;
 import net.schmizz.sshj.transport.kex.MLKEM768X25519SHA256;
 
 /**
- * Conditions for tests that need a working ML-KEM-768 implementation, for use with
- * {@code @DisabledIf} / {@code @EnabledIf}. ML-KEM is only available when a JCA provider supplies it
- * (JDK 24+) or Bouncy Castle is on the classpath, so on other runtimes the key exchange is not offered.
+ * Conditions for tests that need the ML-KEM-768/X25519 hybrid, for use with
+ * {@code @DisabledIf} / {@code @EnabledIf}.
  */
-public final class MLKEM {
-    /** {@code @DisabledIf} condition: no working ML-KEM-768 implementation is reachable. */
-    public static final String UNSUPPORTED = "com.hierynomus.sshj.test.MLKEM#isUnsupported";
+public final class MLKEMX25519HybridSupport {
+    /** {@code @DisabledIf} condition: the ML-KEM-768/X25519 hybrid is unavailable. */
+    public static final String UNSUPPORTED = "com.hierynomus.sshj.test.MLKEMX25519HybridSupport#isUnsupported";
 
-    /** {@code @EnabledIf} condition: a working ML-KEM-768 implementation is reachable. */
-    public static final String SUPPORTED = "com.hierynomus.sshj.test.MLKEM#isSupported";
+    /** {@code @EnabledIf} condition: the ML-KEM-768/X25519 hybrid is available. */
+    public static final String SUPPORTED = "com.hierynomus.sshj.test.MLKEMX25519HybridSupport#isSupported";
 
-    public static final String REASON = "Requires an ML-KEM-768 implementation (JDK 24+ or Bouncy Castle)";
+    public static final String REASON = "Requires ML-KEM-768 and X25519 support";
 
-    private MLKEM() {
+    private MLKEMX25519HybridSupport() {
     }
 
     public static boolean isSupported() {

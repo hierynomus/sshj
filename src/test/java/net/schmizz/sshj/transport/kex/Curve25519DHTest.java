@@ -31,6 +31,7 @@ import java.security.Security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class Curve25519DHTest {
 
@@ -73,11 +74,16 @@ public class Curve25519DHTest {
         final Curve25519DH dh = new Curve25519DH();
         dh.init(null, new JCERandom.Factory());
 
+        assertNull(dh.getSharedSecretBytes());
         dh.computeK(PEER_PUBLIC_KEY);
         final BigInteger sharedSecretKey = dh.getK();
+        final byte[] rawSharedSecret = dh.getSharedSecretBytes();
 
         assertNotNull(sharedSecretKey);
         assertEquals(BigInteger.ONE.signum(), sharedSecretKey.signum());
+        assertEquals(KEY_LENGTH, Curve25519DH.KEY_LENGTH);
+        assertEquals(KEY_LENGTH, rawSharedSecret.length);
+        assertEquals(sharedSecretKey, new BigInteger(1, rawSharedSecret));
     }
 
     private boolean isAlgorithmUnsupported() {
