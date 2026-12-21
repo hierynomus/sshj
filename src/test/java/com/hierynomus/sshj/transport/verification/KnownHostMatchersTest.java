@@ -67,7 +67,12 @@ public class KnownHostMatchersTest {
             Arguments.of("[aaa.bbb.com]:2222", "[aaa.bbb.com]:2222", true),
             Arguments.of("[aaa.?bb.com]:2222", "[aaa.dbb.com]:2222", true),
             Arguments.of("[aaa.?xb.com]:2222", "[aaa.dbb.com]:2222", false),
-            Arguments.of("[*.bbb.com]:2222", "[aaa.bbb.com]:2222", true)
+            Arguments.of("[*.bbb.com]:2222", "[aaa.bbb.com]:2222", true),
+            // Like OpenSSH, host patterns are matched without regard to case.
+            Arguments.of("AAA.Bbb.com", "aaa.bbb.com", true),
+            Arguments.of("*.BBB.com", "aaa.bbb.com", true),
+            Arguments.of("[AAA.bbb.com]:2222", "[aaa.bbb.com]:2222", true),
+            Arguments.of("*.bbb.com,!CCC.bbb.com", "ccc.bbb.com", false)
         );
     }
 }

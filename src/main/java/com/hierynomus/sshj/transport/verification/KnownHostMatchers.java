@@ -56,6 +56,7 @@ public class KnownHostMatchers {
         boolean match(String hostname) throws IOException;
     }
 
+    // Like OpenSSH's match_hostname, plain and wildcard patterns match host names without regard to case.
     private static class EquiHostMatcher implements HostMatcher {
         private final String host;
 
@@ -65,7 +66,7 @@ public class KnownHostMatchers {
 
         @Override
         public boolean match(String hostname) {
-            return host.equals(hostname);
+            return host.equalsIgnoreCase(hostname);
         }
     }
 
@@ -173,7 +174,7 @@ public class KnownHostMatchers {
         private final Pattern pattern;
 
         public WildcardHostMatcher(String hostEntry) {
-            this.pattern = Pattern.compile("^" + hostEntry.replace("[", "\\[").replace("]", "\\]").replace(".", "\\.").replace("*", ".*").replace("?", ".") + "$");
+            this.pattern = Pattern.compile("^" + hostEntry.replace("[", "\\[").replace("]", "\\]").replace(".", "\\.").replace("*", ".*").replace("?", ".") + "$", Pattern.CASE_INSENSITIVE);
         }
 
         @Override
