@@ -29,6 +29,7 @@ import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.io.Reader;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -227,14 +228,17 @@ public class OpenSSHKnownHosts
      */
     public void write(KnownHostEntry entry)
             throws IOException {
-        final BufferedWriter writer = new BufferedWriter(new FileWriter(khFile, true));
-        try {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(khFile, true));
+             RandomAccessFile reader = new RandomAccessFile(khFile, "r")) {
+            final long length = reader.length();
+            if (length > 0) {
+                reader.seek(length - 1);
+                if (reader.read() != '\n') {
+                    writer.newLine();
+                }
+            }
             writer.write(entry.getLine());
             writer.newLine();
-            writer.flush();
-        }
-        finally {
-            IOUtils.closeQuietly(writer);
         }
     }
 
