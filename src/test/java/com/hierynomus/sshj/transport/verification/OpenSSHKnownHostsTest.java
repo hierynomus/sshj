@@ -23,6 +23,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.File;
 import java.io.IOException;
@@ -38,6 +40,35 @@ import static org.junit.jupiter.api.Assertions.*;
 public class OpenSSHKnownHostsTest {
     @TempDir
     public File tempDir;
+
+    private static final String HOST_KEY = "AAAAC3NzaC1lZDI1NTE5AAAAIIRsJi92NJJTQwXHZiRiARoEy4n1jYsNTQePHFTSl7tG";
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " existing comment", "\n", "\r\n"})
+    public void shouldAppendHostOnSeparateLine(String suffix) throws Exception {
+        String first = "host1 ssh-ed25519 " + HOST_KEY;
+        String second = "host2 ssh-ed25519 " + HOST_KEY;
+        File file = knownHosts(first + suffix);
+        OpenSSHKnownHosts hosts = new OpenSSHKnownHosts(file);
+        hosts.write(hosts.new EntryFactory().parseEntry(second));
+
+        OpenSSHKnownHosts reloaded = new OpenSSHKnownHosts(file);
+        PublicKey key = new Buffer.PlainBuffer(Base64.getDecoder().decode(HOST_KEY)).readPublicKey();
+        assertTrue(reloaded.verify("host1", 22, key));
+        assertTrue(reloaded.verify("host2", 22, key));
+        assertThat(Files.readAllLines(file.toPath())).containsExactly((first + suffix).trim(), second);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    public void shouldAppendFirstHostWithoutLeadingBlankLine(String contents) throws Exception {
+        File file = contents == null ? new File(tempDir, "known_hosts") : knownHosts(contents);
+        OpenSSHKnownHosts hosts = new OpenSSHKnownHosts(file);
+        String line = "host1 ssh-ed25519 " + HOST_KEY;
+        hosts.write(hosts.new EntryFactory().parseEntry(line));
+
+        assertThat(Files.readAllLines(file.toPath())).containsExactly(line);
+    }
 
     @Test
     public void shouldParseAndVerifyHashedHostEntry() throws Exception {
