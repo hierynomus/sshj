@@ -74,6 +74,22 @@ public class SocketStreamCopyMonitorTest {
         verify(channel, times(1)).close();
     }
 
+    @Test
+    public void shouldCloseChannelIfOnlySecondEventInError() throws Exception {
+        final Channel channel = mock(Channel.class);
+        final Socket socket = mock(Socket.class);
+        final Event<IOException> xEvent = createEvent();
+        final Event<IOException> yEvent = createEvent();
+        SocketStreamCopyMonitor.monitor(1, TimeUnit.MILLISECONDS, xEvent, yEvent, channel, socket);
+
+        yEvent.deliverError(new IOException("Connection reset"));
+
+        waitForMonitorThreadToCloseTheChannel();
+
+        verify(channel, times(1)).close();
+        verify(socket, times(1)).close();
+    }
+
     private void waitForMonitorThreadToCloseTheChannel() throws InterruptedException {
         Thread.sleep(50);
     }

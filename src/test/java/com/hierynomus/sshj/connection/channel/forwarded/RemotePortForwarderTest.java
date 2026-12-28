@@ -174,6 +174,29 @@ public class RemotePortForwarderTest {
         }
     }
 
+    @Test
+    @Timeout(30)
+    public void shouldCloseForwardedConnectionWhenBackendResetsIt() throws Exception {
+        try (ServerSocket backend = new ServerSocket(0, 0, InetAddress.getByName(LOCALHOST))) {
+            SSHClient sshClient = getFixtureClient();
+            RemotePortForwarder.Forward bind = sshClient.getRemotePortForwarder().bind(
+                    new RemotePortForwarder.Forward(LOCALHOST, 0),
+                    new SocketForwardingConnectListener(new InetSocketAddress(LOCALHOST, backend.getLocalPort())));
+
+            try (Socket peer = new Socket(LOCALHOST, bind.getPort())) {
+                peer.setSoTimeout(20_000);
+                try (Socket s = backend.accept()) {
+                    s.getOutputStream().write(1);
+                    assertEquals(1, peer.getInputStream().read());
+                    s.setSoLinger(true, 0); // close() sends RST
+                }
+
+                // The peer stays idle, so only the reset can end the connection.
+                assertEquals(-1, peer.getInputStream().read());
+            }
+        }
+    }
+
     private void assertHttpGetSuccess(final RemotePortForwarder.Forward bind) throws IOException {
         final String bindAddress = bind.getAddress();
         final String address = bindAddress.isEmpty() ? LOCALHOST : bindAddress;

@@ -37,7 +37,12 @@ public class SocketStreamCopyMonitor
         new SocketStreamCopyMonitor(new Runnable() {
             public void run() {
                 try {
-                    await(x);
+                    while (!x.tryAwait(frequency, unit)) {
+                        // EOF on y leaves x usable, but an error means that the connection is gone.
+                        if (y.inError()) {
+                            return;
+                        }
+                    }
                     await(y);
                 } catch (IOException ignored) {
                 } finally {
