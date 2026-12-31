@@ -164,6 +164,33 @@ public class LocalPortForwarderTest {
         }
     }
 
+    @Test
+    @Timeout(10)
+    public void shouldDisconnectWithForwarderThatNeverListened() throws IOException {
+        SSHClient sshClient = getFixtureClient();
+        ServerSocket serverSocket = new ServerSocket(0);
+        sshClient.newLocalPortForwarder(new Parameters("localhost", serverSocket.getLocalPort(), "localhost", 80), serverSocket);
+
+        sshClient.disconnect();
+
+        assertThat(serverSocket.isClosed()).isTrue();
+        assertThat(sshClient.isConnected()).isFalse();
+    }
+
+    @Test
+    @Timeout(10)
+    public void shouldReturnFromListenWhenAlreadyClosed() throws IOException {
+        SSHClient sshClient = getFixtureClient();
+        ServerSocket serverSocket = new ServerSocket(0);
+        LocalPortForwarder forwarder = sshClient.newLocalPortForwarder(
+                new Parameters("localhost", serverSocket.getLocalPort(), "localhost", 80), serverSocket);
+        forwarder.close();
+
+        forwarder.listen();
+
+        assertThat(forwarder.isRunning()).isFalse();
+    }
+
     public static void httpGetAndAssertConnectionClosedByServer(int port) throws IOException {
         try (Socket socket = new Socket("localhost", port)) {
             // Send a basic HTTP GET

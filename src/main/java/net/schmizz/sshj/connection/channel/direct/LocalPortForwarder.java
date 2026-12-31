@@ -108,7 +108,7 @@ public class LocalPortForwarder {
     public void listen(Thread runningThread) throws IOException {
         this.runningThread = runningThread;
         log.info("Listening on {}", serverSocket.getLocalSocketAddress());
-        while (!runningThread.isInterrupted()) {
+        while (!runningThread.isInterrupted() && !serverSocket.isClosed()) {
             try {
                 final Socket socket = serverSocket.accept();
                 log.debug("Got connection from {}", socket.getRemoteSocketAddress());
@@ -134,7 +134,9 @@ public class LocalPortForwarder {
     public void close() throws IOException {
         if (!serverSocket.isClosed()) {
             log.info("Closing listener on {}", serverSocket.getLocalSocketAddress());
-            runningThread.interrupt();
+            if (runningThread != null) {
+                runningThread.interrupt();
+            }
             serverSocket.close();
         }
     }
